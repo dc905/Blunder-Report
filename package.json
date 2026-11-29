@@ -5,7 +5,9 @@
   "type": "module",
   "description": "Find the patterns behind your losses on Chess.com: openings, tilt and time trouble.",
   "scripts": {
+    "predev": "node scripts/copy-stockfish.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/copy-stockfish.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
