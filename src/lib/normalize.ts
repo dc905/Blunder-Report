@@ -1,3 +1,4 @@
+import { parseTimeControl } from './pgn';
 import type { ChessComGame, Color, Game, Outcome } from './types';
 
 // Result codes Chess.com uses for drawn games.
@@ -65,6 +66,8 @@ export function normalizeGame(raw: ChessComGame, username: string): Game | null 
     openingFamily: openingFamily(opening),
     // The loser's result code says how the game ended (e.g. "timeout"); for draws both sides share it.
     endReason: outcome === 'win' ? theirs.result : mine.result,
+    pgn: raw.pgn ?? null,
+    timeControl: parseTimeControl(raw.time_control),
   };
 }
 

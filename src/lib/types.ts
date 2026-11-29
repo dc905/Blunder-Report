@@ -1,3 +1,5 @@
+import type { TimeControl } from './pgn';
+
 // Raw shapes returned by the Chess.com Published-Data API (only the fields we use).
 export interface ChessComPlayer {
   username: string;
@@ -12,6 +14,7 @@ export interface ChessComGame {
   time_control: string;
   rated: boolean;
   rules: string; // "chess" for standard games
+  pgn?: string;
   eco?: string; // e.g. "https://www.chess.com/openings/Sicilian-Defense-Najdorf-Variation"
   white: ChessComPlayer;
   black: ChessComPlayer;
@@ -33,6 +36,8 @@ export interface Game {
   opening: string; // full name, e.g. "Sicilian Defense Najdorf Variation"
   openingFamily: string; // grouped name, e.g. "Sicilian Defense"
   endReason: string; // how the game ended: "resigned", "timeout", "checkmated", ...
+  pgn: string | null;
+  timeControl: TimeControl | null; // null for daily games
 }
 
 export interface Score {

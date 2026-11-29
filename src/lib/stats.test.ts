@@ -15,7 +15,9 @@ function game(outcome: Outcome, endTime: number, overrides: Partial<Game> = {}):
     opponentRating: 1200,
     opening: 'Italian Game',
     openingFamily: 'Italian Game',
-    endReason: outcome === 'loss' ? 'resigned' : outcome === 'draw' ? 'agreed' : 'resigned',
+    endReason: outcome === 'draw' ? 'agreed' : 'resigned',
+    pgn: null,
+    timeControl: { base: 300, increment: 0 },
     ...overrides,
   };
 }
