@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { Report } from './components/Report';
 import { fetchRecentGames, PlayerNotFoundError } from './lib/chesscom';
 import { normalizeGames } from './lib/normalize';
+import type { GameReview } from './lib/analysis';
+import { loadPuzzles, mergePuzzles, puzzlesFromReviews, savePuzzles, schedule, type Puzzle } from './lib/puzzles';
 import type { Game } from './lib/types';
 
 type Status =
@@ -17,6 +19,7 @@ export default function App() {
   const [months, setMonths] = useState(3);
   const [timeClass, setTimeClass] = useState<(typeof TIME_CLASSES)[number]>('all');
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const [puzzles, setPuzzles] = useState<Puzzle[]>([]);
   const abortRef = useRef<AbortController | null>(null);
 
   async function analyze(e: React.FormEvent) {
@@ -30,6 +33,7 @@ export default function App() {
     try {
       const raw = await fetchRecentGames(name, months, (done, total) => setStatus({ kind: 'loading', done, total }), controller.signal);
       setStatus({ kind: 'ready', username: name, games: normalizeGames(raw, name) });
+      setPuzzles(loadPuzzles(name));
     } catch (err) {
       if (controller.signal.aborted) return;
       const message =
@@ -37,6 +41,21 @@ export default function App() {
       setStatus({ kind: 'error', message });
     }
   }
+
+  // Puzzles are saved in the browser per username, so progress survives a reload.
+  function updatePuzzles(update: (current: Puzzle[]) => Puzzle[]) {
+    if (status.kind !== 'ready') return;
+    const username = status.username;
+    setPuzzles((current) => {
+      const next = update(current);
+      savePuzzles(username, next);
+      return next;
+    });
+  }
+  const addReviews = (reviews: GameReview[]) =>
+    updatePuzzles((current) => mergePuzzles(current, puzzlesFromReviews(reviews, Date.now())));
+  const answerPuzzle = (puzzle: Puzzle, correct: boolean) =>
+    updatePuzzles((current) => current.map((p) => (p.id === puzzle.id ? schedule(p, correct, Date.now()) : p)));
 
   const filtered = useMemo(() => {
     if (status.kind !== 'ready') return [];
@@ -88,7 +107,7 @@ export default function App() {
           {filtered.length === 0 ? (
             <p className="hint">No {timeClass === 'all' ? '' : timeClass + ' '}games found for {status.username} in this period.</p>
           ) : (
-            <Report games={filtered} timeClass={timeClass} />
+            <Report games={filtered} timeClass={timeClass} puzzles={puzzles} onReviewed={addReviews} onAnswer={answerPuzzle} />
           )}
         </>
       )}

@@ -34,7 +34,7 @@ function uciToSan(fen: string, uci: string | null): string | null {
 
 const formatClock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export function EngineReview({ games }: { games: Game[] }) {
+export function EngineReview({ games, onReviewed }: { games: Game[]; onReviewed?: (reviews: GameReview[]) => void }) {
   const [size, setSize] = useState(25);
   const [state, setState] = useState<State>({ kind: 'idle' });
   const cancelled = useRef(false);
@@ -70,6 +70,7 @@ export function EngineReview({ games }: { games: Game[] }) {
         );
       }
       setState({ kind: 'done', summary: summarize(reviews, countMovesByPhase(sample)) });
+      onReviewed?.(reviews);
     } catch (err) {
       if (!cancelled.current) setState({ kind: 'error', message: (err as Error).message });
     } finally {

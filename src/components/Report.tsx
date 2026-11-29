@@ -3,6 +3,9 @@ import { insights, lossBreakdown, openingStats, record, tiltReport } from '../li
 import type { Color, Game } from '../lib/types';
 import { WinRateBar } from './Bar';
 import { EngineReview } from './EngineReview';
+import { PuzzleTrainer } from './PuzzleTrainer';
+import type { GameReview } from '../lib/analysis';
+import type { Puzzle } from '../lib/puzzles';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const REASON_LABELS: { [reason: string]: string } = {
@@ -12,7 +15,15 @@ const REASON_LABELS: { [reason: string]: string } = {
   abandoned: 'Abandoned',
 };
 
-export function Report({ games, timeClass }: { games: Game[]; timeClass: string }) {
+interface Props {
+  games: Game[];
+  timeClass: string;
+  puzzles: Puzzle[];
+  onReviewed: (reviews: GameReview[]) => void;
+  onAnswer: (puzzle: Puzzle, correct: boolean) => void;
+}
+
+export function Report({ games, timeClass, puzzles, onReviewed, onAnswer }: Props) {
   const [color, setColor] = useState<Color>('white');
   const overall = record(games);
   const tilt = tiltReport(games);
@@ -42,7 +53,8 @@ export function Report({ games, timeClass }: { games: Game[]; timeClass: string 
         </ul>
       </section>
 
-      <EngineReview key={`${timeClass}-${games.length}`} games={games} />
+      <EngineReview key={`${timeClass}-${games.length}`} games={games} onReviewed={onReviewed} />
+      <PuzzleTrainer puzzles={puzzles} onAnswer={onAnswer} />
 
       <section className="panel">
         <h2>Tilt check</h2>
