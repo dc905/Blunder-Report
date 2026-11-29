@@ -36,10 +36,16 @@ export class StockfishEvaluator implements Evaluator {
   private ready: Promise<void>;
   private queue: Promise<unknown> = Promise.resolve();
   private listener: ((line: string) => void) | null = null;
+  private failed: Promise<never>;
 
   constructor(engineUrl: string, private depth = 10) {
     this.worker = new Worker(engineUrl);
     this.worker.onmessage = (e: MessageEvent) => this.listener?.(String(e.data));
+    // If the engine file can't load, fail fast instead of waiting forever.
+    this.failed = new Promise<never>((_, reject) => {
+      this.worker.onerror = () => reject(new Error('The chess engine failed to load.'));
+    });
+    this.failed.catch(() => undefined);
     this.ready = this.waitFor('uciok', 'uci').then(() => this.waitFor('readyok', 'isready'));
   }
 
@@ -70,7 +76,7 @@ export class StockfishEvaluator implements Evaluator {
       });
     });
     this.queue = job.catch(() => undefined);
-    return job;
+    return Promise.race([job, this.failed]);
   }
 
   dispose() {

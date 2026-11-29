@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { insights, lossBreakdown, openingStats, record, tiltReport } from '../lib/stats';
 import type { Color, Game } from '../lib/types';
 import { WinRateBar } from './Bar';
+import { EngineReview } from './EngineReview';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const REASON_LABELS: { [reason: string]: string } = {
@@ -40,6 +41,8 @@ export function Report({ games, timeClass }: { games: Game[]; timeClass: string 
           ))}
         </ul>
       </section>
+
+      <EngineReview key={`${timeClass}-${games.length}`} games={games} />
 
       <section className="panel">
         <h2>Tilt check</h2>
