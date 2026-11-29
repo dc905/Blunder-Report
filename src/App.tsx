@@ -1,0 +1,99 @@
+import { useMemo, useRef, useState } from 'react';
+import { Report } from './components/Report';
+import { fetchRecentGames, PlayerNotFoundError } from './lib/chesscom';
+import { normalizeGames } from './lib/normalize';
+import type { Game } from './lib/types';
+
+type Status =
+  | { kind: 'idle' }
+  | { kind: 'loading'; done: number; total: number }
+  | { kind: 'error'; message: string }
+  | { kind: 'ready'; username: string; games: Game[] };
+
+const TIME_CLASSES = ['all', 'bullet', 'blitz', 'rapid', 'daily'] as const;
+
+export default function App() {
+  const [username, setUsername] = useState('');
+  const [months, setMonths] = useState(3);
+  const [timeClass, setTimeClass] = useState<(typeof TIME_CLASSES)[number]>('all');
+  const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const abortRef = useRef<AbortController | null>(null);
+
+  async function analyze(e: React.FormEvent) {
+    e.preventDefault();
+    const name = username.trim();
+    if (!name) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setStatus({ kind: 'loading', done: 0, total: months });
+    try {
+      const raw = await fetchRecentGames(name, months, (done, total) => setStatus({ kind: 'loading', done, total }), controller.signal);
+      setStatus({ kind: 'ready', username: name, games: normalizeGames(raw, name) });
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      const message =
+        err instanceof PlayerNotFoundError ? err.message : 'Could not reach Chess.com. Check your connection and try again.';
+      setStatus({ kind: 'error', message });
+    }
+  }
+
+  const filtered = useMemo(() => {
+    if (status.kind !== 'ready') return [];
+    return timeClass === 'all' ? status.games : status.games.filter((g) => g.timeClass === timeClass);
+  }, [status, timeClass]);
+
+  return (
+    <main>
+      <header>
+        <h1>Blunder Report</h1>
+        <p>Find the patterns behind your losses on Chess.com: tilt, openings and time trouble.</p>
+      </header>
+
+      <form className="search" onSubmit={analyze}>
+        <input
+          aria-label="Chess.com username"
+          placeholder="Chess.com username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          autoFocus
+        />
+        <select aria-label="Period" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+          <option value={1}>Last month</option>
+          <option value={3}>Last 3 months</option>
+          <option value={6}>Last 6 months</option>
+          <option value={12}>Last 12 months</option>
+        </select>
+        <button type="submit" disabled={status.kind === 'loading'}>
+          {status.kind === 'loading' ? 'Loading…' : 'Analyze'}
+        </button>
+      </form>
+
+      {status.kind === 'loading' && (
+        <p className="hint">
+          Fetching month {Math.min(status.done + 1, status.total)} of {status.total}…
+        </p>
+      )}
+      {status.kind === 'error' && <p className="error">{status.message}</p>}
+
+      {status.kind === 'ready' && (
+        <>
+          <div className="filters" role="tablist" aria-label="Time control">
+            {TIME_CLASSES.map((tc) => (
+              <button key={tc} role="tab" aria-selected={timeClass === tc} className={timeClass === tc ? 'on' : ''} onClick={() => setTimeClass(tc)}>
+                {tc}
+              </button>
+            ))}
+          </div>
+          {filtered.length === 0 ? (
+            <p className="hint">No {timeClass === 'all' ? '' : timeClass + ' '}games found for {status.username} in this period.</p>
+          ) : (
+            <Report games={filtered} timeClass={timeClass} />
+          )}
+        </>
+      )}
+
+      <footer>Data from the public Chess.com API. Not affiliated with Chess.com.</footer>
+    </main>
+  );
+}

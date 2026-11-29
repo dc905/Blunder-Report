@@ -1,0 +1,20 @@
+import type { Score } from '../lib/types';
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+/** One labelled horizontal bar showing a win rate, with a marker for the player's overall average. */
+export function WinRateBar({ label, score, baseline }: { label: string; score: Score; baseline?: number }) {
+  const empty = score.games === 0;
+  const tone = baseline === undefined || empty ? '' : score.winRate >= baseline ? 'good' : 'bad';
+  return (
+    <div className="bar-row">
+      <span className="bar-label">{label}</span>
+      <div className="bar-track">
+        {!empty && <div className={`bar-fill ${tone}`} style={{ width: pct(score.winRate) }} />}
+        {baseline !== undefined && <div className="bar-baseline" style={{ left: pct(baseline) }} title="Your average" />}
+      </div>
+      <span className="bar-value">{empty ? '–' : pct(score.winRate)}</span>
+      <span className="bar-count">{score.games} games</span>
+    </div>
+  );
+}
