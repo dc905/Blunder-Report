@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { insights, lossBreakdown, openingStats, record, tiltReport } from '../lib/stats';
 import type { Color, Game } from '../lib/types';
 import { WinRateBar } from './Bar';
 import { EngineReview } from './EngineReview';
 import { PuzzleTrainer } from './PuzzleTrainer';
-import type { GameReview } from '../lib/analysis';
+import type { BlunderSummary, GameReview } from '../lib/analysis';
+import { buildSummaryInput, periodLabel } from '../lib/summaryInput';
+import { AiSummary } from './AiSummary';
 import type { Puzzle } from '../lib/puzzles';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -25,6 +27,10 @@ interface Props {
 
 export function Report({ games, timeClass, puzzles, onReviewed, onAnswer }: Props) {
   const [color, setColor] = useState<Color>('white');
+  const [engineSummary, setEngineSummary] = useState<BlunderSummary | null>(null);
+  // A review only describes the games it ran on: forget it when the selection changes.
+  useEffect(() => setEngineSummary(null), [timeClass, games.length]);
+  const summaryInput = useMemo(() => buildSummaryInput(games, timeClass, engineSummary), [games, timeClass, engineSummary]);
   const overall = record(games);
   const tilt = tiltReport(games);
   const openings = openingStats(games, color, 3).slice(0, 10);
@@ -37,7 +43,7 @@ export function Report({ games, timeClass, puzzles, onReviewed, onAnswer }: Prop
         <Card label="Games" value={overall.games} />
         <Card label="Win rate" value={pct(overall.winRate)} />
         <Card label="W / L / D" value={`${overall.wins} / ${overall.losses} / ${overall.draws}`} />
-        <Card label="Period" value={period(games)} />
+        <Card label="Period" value={periodLabel(games)} />
         {timeClass !== 'all' && <Card label={`Latest ${timeClass} rating`} value={rating} />}
       </section>
 
@@ -50,7 +56,19 @@ export function Report({ games, timeClass, puzzles, onReviewed, onAnswer }: Prop
         </ul>
       </section>
 
-      <EngineReview key={`${timeClass}-${games.length}`} games={games} onReviewed={onReviewed} />
+      <AiSummary
+        key={`${timeClass}-${games.length}-${engineSummary ? 'engine' : 'basic'}`}
+        input={summaryInput}
+        hasEngineReview={engineSummary !== null}
+      />
+      <EngineReview
+        key={`${timeClass}-${games.length}`}
+        games={games}
+        onReviewed={(reviews, summary) => {
+          setEngineSummary(summary);
+          onReviewed(reviews);
+        }}
+      />
       <PuzzleTrainer puzzles={puzzles} onAnswer={onAnswer} />
 
       <section className="panel">
@@ -111,16 +129,6 @@ export function Report({ games, timeClass, puzzles, onReviewed, onAnswer }: Prop
       </section>
     </div>
   );
-}
-
-const DATE = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' });
-
-/** "Sep 2 – Nov 30" for the games shown, so it's clear what the numbers cover. */
-function period(games: Game[]): string {
-  if (!games.length) return '–';
-  const first = new Date(games[0].endTime * 1000);
-  const last = new Date(games[games.length - 1].endTime * 1000);
-  return `${DATE.format(first)} – ${DATE.format(last)}`;
 }
 
 function Card({ label, value }: { label: string; value: string | number }) {

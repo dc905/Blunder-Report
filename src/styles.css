@@ -113,6 +113,10 @@ button.link { justify-self: start; font: inherit; font-size: 0.85rem; background
 .coord.rank { top: 2px; left: 3px; }
 .coord.file { bottom: 1px; right: 3px; }
 
+.ai { border-left: 4px solid #8a6d3b; }
+.ai .primary { margin-top: 4px; }
+.fineprint { margin: 12px 0 0; font-size: 0.75rem; color: var(--muted); }
+
 footer { margin-top: 40px; font-size: 0.8rem; color: var(--muted); }
 
 @media (max-width: 640px) {

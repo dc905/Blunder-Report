@@ -10,7 +10,9 @@ Find the patterns behind your losses on Chess.com. Enter a username and Blunder 
 
 - **Train on your blunders:** every blunder and mistake becomes a puzzle from the exact position you faced. Solve it on the board; puzzles you get right come back after 1, 3, 7, 21 and 60 days, and ones you miss come back in 10 minutes (spaced repetition). Progress is saved in your browser.
 
-Everything runs in the browser, including Stockfish. No account, no backend, no data stored.
+- **Your coach's take:** an AI coach (Claude) reads your numbers and writes 3–5 specific things to work on first. Only computed stats are sent, never your username or games.
+
+Everything else runs in the browser, including Stockfish. No account and no data stored on a server.
 
 ## Run it
 
@@ -32,6 +34,8 @@ npm run build      # production build in dist/
 | `src/lib/engine.ts` | Runs Stockfish 19 (lite, single-threaded WASM) in a Web Worker and talks to it over UCI |
 | `src/lib/puzzles.ts` | Builds puzzles from engine reviews and schedules them with Leitner boxes |
 | `src/lib/analysis.ts` | Scores each of your moves by how much it dropped your winning chances, then tags it by phase and time pressure |
+| `src/lib/summaryInput.ts` | Builds the stats sent to the AI coach (numbers and opening names only) |
+| `worker/` | Cloudflare Worker that holds the Anthropic API key, validates input, rate-limits and calls Claude |
 | `src/components/` | React UI |
 
 A **session** is a run of games with less than 30 minutes between them. Tilt stats only compare games within the same session.
@@ -43,8 +47,22 @@ A **session** is a run of games with less than 30 minutes between them. Tilt sta
 - [x] **v0.1:** fetch games, tilt check, opening stats, loss reasons, rule-based insights, CI
 - [x] **v0.2:** Stockfish (WebAssembly) blunder detection: which phase of the game your mistakes happen in, and whether you were low on time
 - [x] **v0.3:** puzzle trainer built from your own blunders, with spaced repetition
-- [ ] **v0.4:** AI-written summary of your report (LLM, grounded in the computed stats)
+- [x] **v0.4:** AI-written summary of your report (LLM, grounded in the computed stats)
 - [x] Deploy to GitHub Pages on every push to `main`
+
+## AI coach setup
+
+The AI summary runs through a small Cloudflare Worker (`worker/`) so the API key never reaches the browser. The panel stays hidden until it's configured.
+
+1. **Repository secrets** (Settings → Secrets and variables → Actions → *Secrets*):
+   - `ANTHROPIC_API_KEY`: from console.anthropic.com
+   - `CLOUDFLARE_API_TOKEN`: Cloudflare → My Profile → API Tokens → *Edit Cloudflare Workers* template
+   - `CLOUDFLARE_ACCOUNT_ID`: shown on the Cloudflare dashboard (Workers & Pages → Overview)
+2. Run **Actions → Deploy AI worker → Run workflow**. The log ends with the worker's URL, e.g. `https://blunder-report-ai.<you>.workers.dev`.
+3. **Repository variable** (same page → *Variables*): `SUMMARY_API_URL` = that URL.
+4. Run **Actions → Deploy to GitHub Pages → Run workflow** so the site picks it up.
+
+Safeguards: only stats pass a strict schema check, requests are only accepted from this site, there's a limit of 5 per minute per visitor and 30 per minute overall, and replies are capped at 400 tokens. Setting a monthly spend limit in the Anthropic console is still a good idea.
 
 ## Notes
 
