@@ -35,7 +35,7 @@ npm run build      # production build in dist/
 | `src/lib/puzzles.ts` | Builds puzzles from engine reviews and schedules them with Leitner boxes |
 | `src/lib/analysis.ts` | Scores each of your moves by how much it dropped your winning chances, then tags it by phase and time pressure |
 | `src/lib/summaryInput.ts` | Builds the stats sent to the AI coach (numbers and opening names only) |
-| `worker/` | Cloudflare Worker that holds the Anthropic API key, validates input, rate-limits and calls Claude |
+| `worker/` | Cloudflare Worker that validates input, rate-limits and runs the AI model on Workers AI |
 | `src/components/` | React UI |
 
 A **session** is a run of games with less than 30 minutes between them. Tilt stats only compare games within the same session.
