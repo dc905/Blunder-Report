@@ -1,0 +1,26 @@
+# Cloudflare Worker that turns Blunder Report stats into a short AI coaching summary.
+# It holds the Anthropic API key so the browser never sees it.
+name = "blunder-report-ai"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Sites allowed to call this worker (comma-separated).
+ALLOWED_ORIGINS = "https://dc905.github.io,http://localhost:5173"
+MODEL = "claude-haiku-5-5"
+
+# At most 5 summaries per minute from one visitor...
+[[ratelimits]]
+name = "PER_VISITOR"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+# ...and 30 per minute overall, which caps cost if the link gets shared widely.
+[[ratelimits]]
+name = "GLOBAL"
+namespace_id = "1002"
+  [ratelimits.simple]
+  limit = 30
+  period = 60

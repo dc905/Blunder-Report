@@ -25,6 +25,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          # URL of the AI worker, set as a repository variable once it's deployed. Empty = AI panel hidden.
+          VITE_SUMMARY_URL: ${{ vars.SUMMARY_API_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
