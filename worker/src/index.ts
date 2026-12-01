@@ -5,24 +5,20 @@ interface RateLimiter {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
-interface WorkersAI {
-  run(model: string, input: unknown): Promise<unknown>;
-}
-
 export interface Env {
-  AI: WorkersAI;
+  GEMINI_API_KEY: string; // secret, uploaded by the deploy workflow (or `wrangler secret put`)
   ALLOWED_ORIGINS: string;
   MODEL: string;
   PER_VISITOR: RateLimiter;
   GLOBAL: RateLimiter;
 }
 
-/** Workers AI models answer as { response } or in the OpenAI style { choices: [{ message: { content } }] }. */
+const geminiUrl = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+/** Text of Gemini's first candidate: { candidates: [{ content: { parts: [{ text }] } }] }. */
 export function replyText(result: unknown): string {
-  const r = result as { response?: unknown; choices?: { message?: { content?: unknown } }[] };
-  if (typeof r?.response === 'string') return r.response;
-  const content = r?.choices?.[0]?.message?.content;
-  return typeof content === 'string' ? content : '';
+  const parts = (result as { candidates?: { content?: { parts?: { text?: unknown }[] } }[] })?.candidates?.[0]?.content?.parts;
+  return Array.isArray(parts) ? parts.map((p) => (typeof p?.text === 'string' ? p.text : '')).join('') : '';
 }
 
 function corsHeaders(origin: string | null, env: Env): Record<string, string> {
@@ -36,7 +32,7 @@ function json(body: unknown, status: number, headers: Record<string, string>): R
   return new Response(JSON.stringify(body), { status, headers: { ...headers, 'Content-Type': 'application/json' } });
 }
 
-export async function handle(request: Request, env: Env): Promise<Response> {
+export async function handle(request: Request, env: Env, fetchImpl: typeof fetch = fetch): Promise<Response> {
   const origin = request.headers.get('Origin');
   const cors = corsHeaders(origin, env);
   const url = new URL(request.url);
@@ -62,22 +58,31 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   const problem = validateInput(input);
   if (problem) return json({ error: problem }, 400, cors);
 
-  let text: string;
+  let upstream: Response;
   try {
-    const result = await env.AI.run(env.MODEL, {
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: buildUserMessage(input as SummaryInput) },
-      ],
-      max_tokens: 400,
+    upstream = await fetchImpl(geminiUrl(env.MODEL), {
+      method: 'POST',
+      // The key goes in a header, never in the URL, so it can't end up in logs.
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: 'user', parts: [{ text: buildUserMessage(input as SummaryInput) }] }],
+        generationConfig: { maxOutputTokens: 1024, temperature: 0.4 },
+      }),
     });
-    text = replyText(result);
   } catch (err) {
-    // Includes running out of the free daily allowance, which resets at 00:00 UTC.
-    console.error('Workers AI error', err);
-    return json({ error: 'The AI coach is unavailable right now (it may have hit its daily free limit). Try again later.' }, 503, cors);
+    console.error('Gemini request failed', err);
+    return json({ error: 'The AI coach is unavailable right now. Try again later.' }, 503, cors);
   }
-  const bullets = parseBullets(text);
+  if (upstream.status === 429) {
+    // Free tier quota; the daily part resets at midnight Pacific time.
+    return json({ error: 'The AI coach has hit its free usage limit. Try again in a few minutes, or tomorrow.' }, 429, cors);
+  }
+  if (!upstream.ok) {
+    console.error('Gemini error', upstream.status, await upstream.text());
+    return json({ error: 'The AI coach is unavailable right now. Try again later.' }, 502, cors);
+  }
+  const bullets = parseBullets(replyText(await upstream.json().catch(() => null)));
   if (bullets.length === 0) return json({ error: 'The AI returned an empty summary. Try again.' }, 502, cors);
   return json({ bullets }, 200, cors);
 }

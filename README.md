@@ -10,7 +10,7 @@ Find the patterns behind your losses on Chess.com. Enter a username and Blunder 
 
 - **Train on your blunders:** every blunder and mistake becomes a puzzle from the exact position you faced. Solve it on the board; puzzles you get right come back after 1, 3, 7, 21 and 60 days, and ones you miss come back in 10 minutes (spaced repetition). Progress is saved in your browser.
 
-- **Your coach's take:** an AI coach (Llama 4 on Cloudflare Workers AI) reads your numbers and writes 3–5 specific things to work on first. Only computed stats are sent, never your username or games.
+- **Your coach's take:** an AI coach (Google Gemini, free tier) reads your numbers and writes 3–5 specific things to work on first. Only computed stats are sent, never your username or games.
 
 Everything else runs in the browser, including Stockfish. No account and no data stored on a server.
 
@@ -35,7 +35,7 @@ npm run build      # production build in dist/
 | `src/lib/puzzles.ts` | Builds puzzles from engine reviews and schedules them with Leitner boxes |
 | `src/lib/analysis.ts` | Scores each of your moves by how much it dropped your winning chances, then tags it by phase and time pressure |
 | `src/lib/summaryInput.ts` | Builds the stats sent to the AI coach (numbers and opening names only) |
-| `worker/` | Cloudflare Worker that validates input, rate-limits and runs the AI model on Workers AI |
+| `worker/` | Cloudflare Worker that holds the Gemini API key, validates input, rate-limits and calls Gemini |
 | `src/components/` | React UI |
 
 A **session** is a run of games with less than 30 minutes between them. Tilt stats only compare games within the same session.
@@ -52,16 +52,17 @@ A **session** is a run of games with less than 30 minutes between them. Tilt sta
 
 ## AI coach setup
 
-The AI summary runs through a small Cloudflare Worker (`worker/`) using **Workers AI**, which has a free daily allowance: no API key, no credit card. On the free plan, requests simply stop working for the day once the allowance is used up (it resets at 00:00 UTC), so it can never cost money. The panel stays hidden until it's configured.
+The AI summary runs through a small Cloudflare Worker (`worker/`) that calls **Google Gemini on its free tier**: no credit card or billing account. The worker keeps the API key so it never reaches the browser. Past the free quota, Gemini just refuses requests until it resets (daily at midnight Pacific time), so it can't cost money. On the free tier Google may use requests to improve its products; only computed stats are ever sent. The panel stays hidden until it's configured.
 
 1. **Repository secrets** (Settings → Secrets and variables → Actions → *Secrets*):
+   - `GEMINI_API_KEY`: free at aistudio.google.com → *Get API key*
    - `CLOUDFLARE_API_TOKEN`: Cloudflare → My Profile → API Tokens → *Edit Cloudflare Workers* template
    - `CLOUDFLARE_ACCOUNT_ID`: shown on the Cloudflare dashboard (Workers & Pages → Overview)
 2. Run **Actions → Deploy AI worker → Run workflow**. The log shows the worker's URL, e.g. `https://blunder-report-ai.<you>.workers.dev`.
 3. **Repository variable** (same page → *Variables*): `SUMMARY_API_URL` = that URL.
 4. Run **Actions → Deploy to GitHub Pages → Run workflow** so the site picks it up.
 
-Safeguards: only stats pass a strict schema check, requests are only accepted from this site, there's a limit of 5 per minute per visitor and 30 per minute overall, and replies are capped at 400 tokens.
+Safeguards: only stats pass a strict schema check, requests are only accepted from this site, there's a limit of 5 per minute per visitor and 30 per minute overall, and replies are capped at 1,024 tokens. To switch Gemini models, change `MODEL` in `worker/wrangler.toml`.
 
 ## Notes
 

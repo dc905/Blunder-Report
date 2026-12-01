@@ -15,17 +15,20 @@ const VALID: SummaryInput = {
   engine: { games: 25, blundersPerGame: 1.4, blunderRateByPhase: { opening: 0.01, middlegame: 0.04, endgame: 0.06 }, blundersLowOnTimeShare: 0.45 },
 };
 
-/** Fake Workers AI binding that answers with `text`. */
-function ai(text: string) {
-  return { run: vi.fn(async (_model: string, _input: unknown) => ({ response: text })) };
+/** Fake fetch that answers like the Gemini API with `text`. */
+function gemini(text: string, status = 200) {
+  return vi.fn(async (_url: string, _init?: RequestInit) =>
+    new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status }),
+  );
 }
+const asFetch = (f: unknown) => f as typeof fetch;
 
 function env(overrides: Partial<Env> = {}): Env {
   const ok = { limit: vi.fn(async () => ({ success: true })) };
   return {
-    AI: ai('- hi'),
+    GEMINI_API_KEY: 'test-key',
     ALLOWED_ORIGINS: 'https://dc905.github.io, http://localhost:5173',
-    MODEL: '@cf/meta/llama-4-scout-17b-16e-instruct',
+    MODEL: 'gemini-3.5-flash-lite',
     PER_VISITOR: ok,
     GLOBAL: ok,
     ...overrides,
@@ -75,26 +78,29 @@ describe('prompt helpers', () => {
 });
 
 describe('replyText', () => {
-  it('reads both Workers AI reply shapes', () => {
-    expect(replyText({ response: '- a' })).toBe('- a');
-    expect(replyText({ choices: [{ message: { content: '- b' } }] })).toBe('- b');
+  it("reads Gemini's reply, joining text parts", () => {
+    expect(replyText({ candidates: [{ content: { parts: [{ text: '- a\n' }, { text: '- b' }] } }] })).toBe('- a\n- b');
+    expect(replyText({ candidates: [] })).toBe('');
     expect(replyText(null)).toBe('');
   });
 });
 
 describe('handle', () => {
-  it('returns bullets from the model, with the system prompt and stats', async () => {
-    const model = ai('- You tilt after two losses.\n- Play 3+2 instead of 3+0.');
-    const res = await handle(post(VALID), env({ AI: model }));
+  it('returns bullets from Gemini, sending the system prompt and stats', async () => {
+    const fetchImpl = gemini('- You tilt after two losses.\n- Play 3+2 instead of 3+0.');
+    const res = await handle(post(VALID), env(), asFetch(fetchImpl));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ bullets: ['You tilt after two losses.', 'Play 3+2 instead of 3+0.'] });
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://dc905.github.io');
 
-    const [name, input] = model.run.mock.calls[0] as [string, { messages: { role: string; content: string }[]; max_tokens: number }];
-    expect(name).toBe('@cf/meta/llama-4-scout-17b-16e-instruct');
-    expect(input.max_tokens).toBe(400);
-    expect(input.messages[0].role).toBe('system');
-    expect(input.messages[1].content).toContain('Sicilian Defense');
+    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');
+    expect(url).not.toContain('test-key'); // key in a header, never the URL
+    expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('test-key');
+    const body = JSON.parse(init.body as string);
+    expect(body.systemInstruction.parts[0].text).toContain('chess coach');
+    expect(body.contents[0].parts[0].text).toContain('Sicilian Defense');
+    expect(body.generationConfig.maxOutputTokens).toBe(1024);
   });
 
   it('answers CORS preflight only for allowed sites', async () => {
@@ -105,39 +111,52 @@ describe('handle', () => {
   });
 
   it('refuses other origins without calling the model', async () => {
-    const model = ai('- hi');
-    expect((await handle(post(VALID, 'https://evil.example'), env({ AI: model }))).status).toBe(403);
-    expect(model.run).not.toHaveBeenCalled();
+    const fetchImpl = gemini('- hi');
+    expect((await handle(post(VALID, 'https://evil.example'), env(), asFetch(fetchImpl))).status).toBe(403);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('rate limits per visitor and globally', async () => {
     const blocked = { limit: vi.fn(async () => ({ success: false })) };
-    const model = ai('- hi');
-    expect((await handle(post(VALID), env({ AI: model, PER_VISITOR: blocked }))).status).toBe(429);
-    expect((await handle(post(VALID), env({ AI: model, GLOBAL: blocked }))).status).toBe(429);
-    expect(model.run).not.toHaveBeenCalled();
+    const fetchImpl = gemini('- hi');
+    expect((await handle(post(VALID), env({ PER_VISITOR: blocked }), asFetch(fetchImpl))).status).toBe(429);
+    expect((await handle(post(VALID), env({ GLOBAL: blocked }), asFetch(fetchImpl))).status).toBe(429);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('rejects invalid, oversized or non-JSON bodies', async () => {
-    const model = ai('- hi');
-    const e = env({ AI: model });
-    expect((await handle(post({ nope: true }), e)).status).toBe(400);
-    expect((await handle(post('{not json'), e)).status).toBe(400);
-    expect((await handle(post('x'.repeat(9000)), e)).status).toBe(413);
-    expect(model.run).not.toHaveBeenCalled();
+    const fetchImpl = gemini('- hi');
+    const f = asFetch(fetchImpl);
+    expect((await handle(post({ nope: true }), env(), f)).status).toBe(400);
+    expect((await handle(post('{not json'), env(), f)).status).toBe(400);
+    expect((await handle(post('x'.repeat(9000)), env(), f)).status).toBe(413);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('explains when the model fails, e.g. after the free daily limit', async () => {
-    const failing = { run: vi.fn(async () => { throw new Error('4006: you have used up your daily free allocation'); }) };
+  it('explains when the free quota is used up', async () => {
+    const res = await handle(post(VALID), env(), asFetch(gemini('', 429)));
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toMatch(/free usage limit/);
+  });
+
+  it('hides Gemini errors from the browser', async () => {
+    const failing = vi.fn(async () => new Response('{"error":{"message":"API key not valid"}}', { status: 400 }));
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const res = await handle(post(VALID), env({ AI: failing }));
-    expect(res.status).toBe(503);
-    expect((await res.json()).error).toMatch(/daily free limit/);
+    const res = await handle(post(VALID), env(), asFetch(failing));
+    expect(res.status).toBe(502);
+    expect(await res.text()).not.toContain('API key');
+    spy.mockRestore();
+  });
+
+  it('handles network failures', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const down = vi.fn(async () => { throw new TypeError('fetch failed'); });
+    expect((await handle(post(VALID), env(), asFetch(down))).status).toBe(503);
     spy.mockRestore();
   });
 
   it('rejects an empty reply', async () => {
-    expect((await handle(post(VALID), env({ AI: ai('Sorry, I cannot help.') }))).status).toBe(502);
+    expect((await handle(post(VALID), env(), asFetch(gemini('Sorry, I cannot help.')))).status).toBe(502);
   });
 
   it('404s other paths', async () => {

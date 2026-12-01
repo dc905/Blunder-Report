@@ -55,7 +55,10 @@ export function AiSummary({ input, hasEngineReview }: { input: SummaryInput | nu
           {state.kind === 'error' && <p className="error">{state.message}</p>}
         </>
       )}
-      <p className="fineprint">Only these stats are sent to an AI model (Llama 4, run by Cloudflare), not your username or games.</p>
+      <p className="fineprint">
+        Only these stats are sent to Google's Gemini, not your username or games. On Gemini's free tier, Google may use them to
+        improve its products.
+      </p>
     </section>
   );
 }
