@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { handle, type Env } from './index';
+import { handle, replyText, type Env } from './index';
 import { validateInput, type SummaryInput } from './input';
 import { buildUserMessage, parseBullets } from './prompt';
 
@@ -15,12 +15,17 @@ const VALID: SummaryInput = {
   engine: { games: 25, blundersPerGame: 1.4, blunderRateByPhase: { opening: 0.01, middlegame: 0.04, endgame: 0.06 }, blundersLowOnTimeShare: 0.45 },
 };
 
+/** Fake Workers AI binding that answers with `text`. */
+function ai(text: string) {
+  return { run: vi.fn(async (_model: string, _input: unknown) => ({ response: text })) };
+}
+
 function env(overrides: Partial<Env> = {}): Env {
   const ok = { limit: vi.fn(async () => ({ success: true })) };
   return {
-    ANTHROPIC_API_KEY: 'test-key',
+    AI: ai('- hi'),
     ALLOWED_ORIGINS: 'https://dc905.github.io, http://localhost:5173',
-    MODEL: 'claude-haiku-5-5',
+    MODEL: '@cf/meta/llama-4-scout-17b-16e-instruct',
     PER_VISITOR: ok,
     GLOBAL: ok,
     ...overrides,
@@ -35,9 +40,6 @@ function post(body: unknown, origin = 'https://dc905.github.io') {
   });
 }
 
-function anthropicReply(text: string) {
-  return vi.fn(async () => new Response(JSON.stringify({ content: [{ type: 'text', text }] }), { status: 200 }));
-}
 
 describe('validateInput', () => {
   it('accepts well-formed stats, with or without engine data', () => {
@@ -72,20 +74,27 @@ describe('prompt helpers', () => {
   });
 });
 
+describe('replyText', () => {
+  it('reads both Workers AI reply shapes', () => {
+    expect(replyText({ response: '- a' })).toBe('- a');
+    expect(replyText({ choices: [{ message: { content: '- b' } }] })).toBe('- b');
+    expect(replyText(null)).toBe('');
+  });
+});
+
 describe('handle', () => {
-  it('returns bullets from the model, calling Anthropic with the secret key', async () => {
-    const fetchImpl = anthropicReply('- You tilt after two losses.\n- Play 3+2 instead of 3+0.');
-    const res = await handle(post(VALID), env(), fetchImpl as unknown as typeof fetch);
+  it('returns bullets from the model, with the system prompt and stats', async () => {
+    const model = ai('- You tilt after two losses.\n- Play 3+2 instead of 3+0.');
+    const res = await handle(post(VALID), env({ AI: model }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ bullets: ['You tilt after two losses.', 'Play 3+2 instead of 3+0.'] });
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://dc905.github.io');
 
-    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('https://api.anthropic.com/v1/messages');
-    expect((init.headers as Record<string, string>)['x-api-key']).toBe('test-key');
-    const body = JSON.parse(init.body as string);
-    expect(body.model).toBe('claude-haiku-5-5');
-    expect(body.max_tokens).toBe(400);
+    const [name, input] = model.run.mock.calls[0] as [string, { messages: { role: string; content: string }[]; max_tokens: number }];
+    expect(name).toBe('@cf/meta/llama-4-scout-17b-16e-instruct');
+    expect(input.max_tokens).toBe(400);
+    expect(input.messages[0].role).toBe('system');
+    expect(input.messages[1].content).toContain('Sicilian Defense');
   });
 
   it('answers CORS preflight only for allowed sites', async () => {
@@ -96,36 +105,39 @@ describe('handle', () => {
   });
 
   it('refuses other origins without calling the model', async () => {
-    const fetchImpl = anthropicReply('- hi');
-    const res = await handle(post(VALID, 'https://evil.example'), env(), fetchImpl as unknown as typeof fetch);
-    expect(res.status).toBe(403);
-    expect(fetchImpl).not.toHaveBeenCalled();
+    const model = ai('- hi');
+    expect((await handle(post(VALID, 'https://evil.example'), env({ AI: model }))).status).toBe(403);
+    expect(model.run).not.toHaveBeenCalled();
   });
 
   it('rate limits per visitor and globally', async () => {
     const blocked = { limit: vi.fn(async () => ({ success: false })) };
-    const fetchImpl = anthropicReply('- hi');
-    expect((await handle(post(VALID), env({ PER_VISITOR: blocked }), fetchImpl as unknown as typeof fetch)).status).toBe(429);
-    expect((await handle(post(VALID), env({ GLOBAL: blocked }), fetchImpl as unknown as typeof fetch)).status).toBe(429);
-    expect(fetchImpl).not.toHaveBeenCalled();
+    const model = ai('- hi');
+    expect((await handle(post(VALID), env({ AI: model, PER_VISITOR: blocked }))).status).toBe(429);
+    expect((await handle(post(VALID), env({ AI: model, GLOBAL: blocked }))).status).toBe(429);
+    expect(model.run).not.toHaveBeenCalled();
   });
 
   it('rejects invalid, oversized or non-JSON bodies', async () => {
-    const fetchImpl = anthropicReply('- hi');
-    const f = fetchImpl as unknown as typeof fetch;
-    expect((await handle(post({ nope: true }), env(), f)).status).toBe(400);
-    expect((await handle(post('{not json'), env(), f)).status).toBe(400);
-    expect((await handle(post('x'.repeat(9000)), env(), f)).status).toBe(413);
-    expect(fetchImpl).not.toHaveBeenCalled();
+    const model = ai('- hi');
+    const e = env({ AI: model });
+    expect((await handle(post({ nope: true }), e)).status).toBe(400);
+    expect((await handle(post('{not json'), e)).status).toBe(400);
+    expect((await handle(post('x'.repeat(9000)), e)).status).toBe(413);
+    expect(model.run).not.toHaveBeenCalled();
   });
 
-  it('hides upstream errors from the browser', async () => {
-    const failing = vi.fn(async () => new Response('{"error":"invalid x-api-key"}', { status: 401 }));
+  it('explains when the model fails, e.g. after the free daily limit', async () => {
+    const failing = { run: vi.fn(async () => { throw new Error('4006: you have used up your daily free allocation'); }) };
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const res = await handle(post(VALID), env(), failing as unknown as typeof fetch);
-    expect(res.status).toBe(502);
-    expect(await res.text()).not.toContain('x-api-key');
+    const res = await handle(post(VALID), env({ AI: failing }));
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toMatch(/daily free limit/);
     spy.mockRestore();
+  });
+
+  it('rejects an empty reply', async () => {
+    expect((await handle(post(VALID), env({ AI: ai('Sorry, I cannot help.') }))).status).toBe(502);
   });
 
   it('404s other paths', async () => {

@@ -1,5 +1,5 @@
 # Cloudflare Worker that turns Blunder Report stats into a short AI coaching summary.
-# It holds the Anthropic API key so the browser never sees it.
+# It runs an open model on Cloudflare Workers AI (free daily allowance, no API key needed).
 name = "blunder-report-ai"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
@@ -7,7 +7,11 @@ compatibility_date = "2026-11-01"
 [vars]
 # Sites allowed to call this worker (comma-separated).
 ALLOWED_ORIGINS = "https://dc905.github.io,http://localhost:5173"
-MODEL = "claude-haiku-5-5"
+MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct"
+
+# Workers AI: available in the worker as env.AI.
+[ai]
+binding = "AI"
 
 # At most 5 summaries per minute from one visitor...
 [[ratelimits]]
