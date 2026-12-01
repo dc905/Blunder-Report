@@ -18,6 +18,7 @@ export default function App() {
   const [username, setUsername] = useState('');
   const [months, setMonths] = useState(3);
   const [timeClass, setTimeClass] = useState<(typeof TIME_CLASSES)[number]>('all');
+  const [ratedOnly, setRatedOnly] = useState(true); // matches the stats on Chess.com profiles
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [puzzles, setPuzzles] = useState<Puzzle[]>([]);
   const abortRef = useRef<AbortController | null>(null);
@@ -59,8 +60,8 @@ export default function App() {
 
   const filtered = useMemo(() => {
     if (status.kind !== 'ready') return [];
-    return timeClass === 'all' ? status.games : status.games.filter((g) => g.timeClass === timeClass);
-  }, [status, timeClass]);
+    return status.games.filter((g) => (timeClass === 'all' || g.timeClass === timeClass) && (!ratedOnly || g.rated));
+  }, [status, timeClass, ratedOnly]);
 
   return (
     <main>
@@ -103,9 +104,13 @@ export default function App() {
                 {tc}
               </button>
             ))}
+                      <label className="rated">
+              <input type="checkbox" checked={ratedOnly} onChange={(e) => setRatedOnly(e.target.checked)} />
+              Rated only
+            </label>
           </div>
           {filtered.length === 0 ? (
-            <p className="hint">No {timeClass === 'all' ? '' : timeClass + ' '}games found for {status.username} in this period.</p>
+            <p className="hint">No {ratedOnly ? 'rated ' : ''}{timeClass === 'all' ? '' : timeClass + ' '}games found for {status.username} in this period.</p>
           ) : (
             <Report games={filtered} timeClass={timeClass} puzzles={puzzles} onReviewed={addReviews} onAnswer={answerPuzzle} />
           )}

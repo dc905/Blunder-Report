@@ -14,6 +14,14 @@ const DRAW_RESULTS = new Set([
 // Words that end the "family" part of an opening name.
 const FAMILY_ENDINGS = new Set(['Defense', 'Opening', 'Game', 'Gambit', 'Attack', 'System']);
 
+/** Aborted games (cancelled in the first moves) don't count as a win, loss or draw on Chess.com. */
+export function isAborted(raw: ChessComGame): boolean {
+  return raw.white.result === 'aborted' || raw.black.result === 'aborted';
+}
+
+// Words that start some opening names but don't change the family: "Closed Sicilian Defense" is still a Sicilian.
+const NAME_PREFIXES = new Set(['Closed', 'Open']);
+
 export function toOutcome(result: string): Outcome {
   if (result === 'win') return 'win';
   if (DRAW_RESULTS.has(result)) return 'draw';
@@ -34,7 +42,8 @@ export function openingName(ecoUrl: string | undefined): string {
 
 /** "Sicilian Defense Najdorf Variation" -> "Sicilian Defense" */
 export function openingFamily(name: string): string {
-  const words = name.split(' ');
+  let words = name.split(' ');
+  if (words.length > 2 && NAME_PREFIXES.has(words[0])) words = words.slice(1);
   const end = words.findIndex((w) => FAMILY_ENDINGS.has(w));
   if (end >= 0) return words.slice(0, end + 1).join(' ');
   return words.slice(0, 2).join(' ');
@@ -74,7 +83,7 @@ export function normalizeGame(raw: ChessComGame, username: string): Game | null 
 /** Keeps standard chess games only, normalized and sorted oldest -> newest. */
 export function normalizeGames(raw: ChessComGame[], username: string): Game[] {
   return raw
-    .filter((g) => g.rules === 'chess')
+    .filter((g) => g.rules === 'chess' && !isAborted(g))
     .map((g) => normalizeGame(g, username))
     .filter((g): g is Game => g !== null)
     .sort((a, b) => a.endTime - b.endTime);

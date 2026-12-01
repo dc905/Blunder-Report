@@ -37,11 +37,8 @@ export function Report({ games, timeClass, puzzles, onReviewed, onAnswer }: Prop
         <Card label="Games" value={overall.games} />
         <Card label="Win rate" value={pct(overall.winRate)} />
         <Card label="W / L / D" value={`${overall.wins} / ${overall.losses} / ${overall.draws}`} />
-        {timeClass === 'all' ? (
-          <Card label="Time controls" value={new Set(games.map((g) => g.timeClass)).size} />
-        ) : (
-          <Card label={`Latest ${timeClass} rating`} value={rating} />
-        )}
+        <Card label="Period" value={period(games)} />
+        {timeClass !== 'all' && <Card label={`Latest ${timeClass} rating`} value={rating} />}
       </section>
 
       <section className="panel insights">
@@ -86,6 +83,9 @@ export function Report({ games, timeClass, puzzles, onReviewed, onAnswer }: Prop
             ))}
           </div>
         </div>
+        <p className="hint">
+          Named after the opening the game reached, whoever chose it: as White you can still face the Sicilian.
+        </p>
         {openings.length === 0 ? (
           <p className="hint">Not enough games as {color} (3+ per opening needed).</p>
         ) : (
@@ -111,6 +111,16 @@ export function Report({ games, timeClass, puzzles, onReviewed, onAnswer }: Prop
       </section>
     </div>
   );
+}
+
+const DATE = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' });
+
+/** "Sep 2 – Nov 30" for the games shown, so it's clear what the numbers cover. */
+function period(games: Game[]): string {
+  if (!games.length) return '–';
+  const first = new Date(games[0].endTime * 1000);
+  const last = new Date(games[games.length - 1].endTime * 1000);
+  return `${DATE.format(first)} – ${DATE.format(last)}`;
 }
 
 function Card({ label, value }: { label: string; value: string | number }) {

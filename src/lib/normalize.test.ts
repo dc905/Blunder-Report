@@ -42,6 +42,8 @@ describe('opening names', () => {
     expect(openingFamily('Queens Pawn Opening Zukertort Variation')).toBe('Queens Pawn Opening');
     expect(openingFamily('Kings Gambit Accepted')).toBe('Kings Gambit');
     expect(openingFamily('Caro Kann')).toBe('Caro Kann');
+    expect(openingFamily('Closed Sicilian Defense')).toBe('Sicilian Defense');
+    expect(openingFamily('Open Ruy Lopez')).toBe('Ruy Lopez');
   });
 });
 
@@ -68,6 +70,11 @@ describe('normalizeGame', () => {
 
   it('returns null for games the player is not in', () => {
     expect(normalizeGame(raw(), 'someone-else')).toBeNull();
+  });
+
+  it('drops aborted games', () => {
+    const aborted = raw({ white: { username: 'Diego', rating: 1, result: 'aborted' }, black: { username: 'x', rating: 1, result: 'win' } });
+    expect(normalizeGames([aborted, raw()], 'Diego')).toHaveLength(1);
   });
 
   it('drops variants and sorts oldest first', () => {

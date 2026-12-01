@@ -134,8 +134,8 @@ export function insights(games: Game[]): string[] {
     const worst = [...stats].sort((a, b) => a.winRate - b.winRate)[0];
     if (best.winRate - worst.winRate >= 0.15) {
       out.push(
-        `As ${color}, ${best.family} is your best line (${pct(best.winRate)} wins) and ` +
-          `${worst.family} your weakest (${pct(worst.winRate)}).`,
+        `As ${color}, you score best in games that reach the ${best.family} (${pct(best.winRate)} wins) ` +
+          `and worst in the ${worst.family} (${pct(worst.winRate)}).`,
       );
     }
   }
