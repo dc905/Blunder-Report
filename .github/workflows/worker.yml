@@ -33,5 +33,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: worker
+          # The action's default Wrangler is too old for the rate limit settings.
+          wranglerVersion: '4.170.0'
           secrets: |
             GEMINI_API_KEY
