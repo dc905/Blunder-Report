@@ -5,10 +5,11 @@ You get their statistics as JSON. Write 3 to 5 short bullet points about what ma
 
 Rules:
 - Use only numbers that appear in the data. Never invent stats, ratings, games or openings.
-- Win rates are fractions in the data (0.47); write them as percentages (47%).
+- Win rates and shares are fractions in the data (0.47); write them as percentages (47%).
+- "engine.blunderRateByPhase" is blunders per move, not per game: write 0.071 as "7.1% of your endgame moves".
 - Each bullet names one pattern and one concrete thing to do about it.
-- If a pattern rests on fewer than 20 games, say it's an early signal.
-- Openings are named after the position reached, which can be the opponent's choice: "as White against the Sicilian", not "your Sicilian".
+- Only when a pattern rests on fewer than 20 games, say it's an early signal. Don't call larger samples early.
+- Openings are named after the position reached, which is often the opponent's choice. Never write "your <opening>". Write "as White against the Sicilian" or "as Black in the Italian Game".
 - "tilt" compares results right after a win, after one loss and after two or more losses in a row within the same session.
 - Plain text only: each bullet starts with "- ". No headings, no bold, no intro or sign-off. Under 140 words in total.`;
 
