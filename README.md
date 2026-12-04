@@ -10,6 +10,7 @@ Find the patterns behind your losses on Chess.com. Enter a username and Blunder 
 
 - **Train on your blunders:** every blunder and mistake becomes a puzzle from the exact position you faced. Solve it on the board; puzzles you get right come back after 1, 3, 7, 21 and 60 days, and ones you miss come back in 10 minutes (spaced repetition). Progress is saved in your browser.
 
+- **Share a report:** one click saves a snapshot of your stats and copies a link anyone can open (stats only, never your games).
 - **Your coach's take:** an AI coach (Google Gemini, free tier) reads your numbers and writes 3–5 specific things to work on first. Only computed stats are sent, never your username or games.
 
 Everything else runs in the browser, including Stockfish. No account and no data stored on a server.
@@ -35,6 +36,7 @@ npm run build      # production build in dist/
 | `src/lib/puzzles.ts` | Builds puzzles from engine reviews and schedules them with Leitner boxes |
 | `src/lib/analysis.ts` | Scores each of your moves by how much it dropped your winning chances, then tags it by phase and time pressure |
 | `src/lib/summaryInput.ts` | Builds the stats sent to the AI coach (numbers and opening names only) |
+| `server/` | Go API with MySQL: caches every player's Chess.com archives and stores shared reports |
 | `worker/` | Cloudflare Worker that holds the Gemini API key, validates input, rate-limits and calls Gemini |
 | `src/components/` | React UI |
 
@@ -49,6 +51,36 @@ A **session** is a run of games with less than 30 minutes between them. Tilt sta
 - [x] **v0.3:** puzzle trainer built from your own blunders, with spaced repetition
 - [x] **v0.4:** AI-written summary of your report (LLM, grounded in the computed stats)
 - [x] Deploy to GitHub Pages on every push to `main`
+
+## Go API and MySQL (`server/`)
+
+A small Go service sits between the app and Chess.com:
+
+```
+browser ──► Go API ──► MySQL (cache) ──► Chess.com API (only on a cache miss)
+```
+
+- **Caching that respects Chess.com's API.** A finished month never changes, so it's downloaded once and served from MySQL forever. The current month is re-checked after 10 minutes with a conditional request (`If-None-Match`), so an unchanged archive costs one `304`. Requests go out one at a time with a User-Agent that includes contact details, as Chess.com asks.
+- **Relational schema** (`server/internal/store/schema.sql`): each game is stored once and linked to both players' monthly archives, with indexes for per-player queries.
+- **Shareable reports:** `POST /api/reports` saves a stats snapshot behind a random 10-character ID; `GET /api/reports/{id}` serves it with long-lived caching.
+- **Safeguards:** an origin allow-list, per-visitor rate limits, strict input validation, request size limits and timeouts.
+- **Tests:** unit tests for every package, the store tested against both an in-memory fake and a real MySQL 8.4 in CI, plus a smoke test that boots the server against MySQL.
+
+| Endpoint | |
+|---|---|
+| `GET /api/players/{username}/games?months=1..12` | Games from the last N monthly archives (`X-Cache` header says how many months came from cache) |
+| `POST /api/reports` | Save `{ username, data }`, returns `{ id }` |
+| `GET /api/reports/{id}` | A shared report |
+| `GET /healthz` | Liveness and database check |
+
+The app works without the API too: if `API_URL` isn't set, or the server is down or still waking up, it loads games from Chess.com directly.
+
+**Run locally:** `cd server && go run ./cmd/server` (in-memory store), or set `DATABASE_DSN` to a MySQL database. Tests: `go test ./...`, and `MYSQL_TEST_DSN=... go test -tags integration ./internal/store/...` for MySQL.
+
+**Deploy for free:**
+1. **Database:** create a free cluster on TiDB Cloud Starter (MySQL-compatible, no credit card). Copy its connection string in Go format and keep `tls=true`.
+2. **Server:** on Render, choose **New → Blueprint** and pick this repo; it reads `render.yaml`. Enter `DATABASE_DSN` and `CHESSCOM_CONTACT` when asked. The free plan sleeps after 15 idle minutes; the app wakes it when the page opens.
+3. **Connect the app:** add the repository variable `API_URL` with the Render URL (e.g. `https://blunder-report-api.onrender.com`), then re-run **Deploy to GitHub Pages**.
 
 ## AI coach setup
 

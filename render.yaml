@@ -1,0 +1,22 @@
+# Render Blueprint for the Go API (server/). In Render: New → Blueprint → pick this repo.
+# Free plan: no cost, sleeps after 15 idle minutes and wakes in about a minute.
+services:
+  - type: web
+    name: blunder-report-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: ./server
+    buildFilter:
+      paths: ['server/**'] # only redeploy when the server changes
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_DSN # MySQL DSN, e.g. from TiDB Cloud Starter (keep tls=true); entered in the Render dashboard
+        sync: false
+      - key: CHESSCOM_CONTACT # contact email sent to Chess.com in the User-Agent
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://dc905.github.io,http://localhost:5173
+      - key: TRUST_PROXY
+        value: "true"
