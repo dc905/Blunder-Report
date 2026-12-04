@@ -1,0 +1,49 @@
+name: Server
+
+on:
+  push:
+    paths: ['server/**', '.github/workflows/server.yml']
+  pull_request:
+    paths: ['server/**', '.github/workflows/server.yml']
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: blunder_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -ptest"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Check go.mod and go.sum are tidy
+        run: |
+          go mod tidy
+          if ! git diff --exit-code -- go.mod go.sum; then
+            echo "::error::go.mod/go.sum are not tidy. Run 'go mod tidy' in server/ and commit the result."
+            echo "----- tidy go.mod -----"; cat go.mod
+            echo "----- tidy go.sum -----"; cat go.sum
+            exit 1
+          fi
+      - run: go vet ./...
+      - name: Unit tests
+        run: go test -race ./...
+      - name: Integration tests (real MySQL)
+        run: go test -race -tags integration ./internal/store/...
+        env:
+          MYSQL_TEST_DSN: root:test@tcp(127.0.0.1:3306)/blunder_test?parseTime=true
+      - run: go build ./cmd/server
+      - name: Docker image builds
+        run: docker build -t blunder-report-server .
