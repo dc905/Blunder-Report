@@ -14,5 +14,6 @@
     "noEmit": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "evals", "vite.config.ts"]
+  "include": ["src", "evals", "vite.config.ts"],
+  "exclude": ["evals/**/*.eval.ts", "evals/vitest.config.ts"]
 }

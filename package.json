@@ -11,7 +11,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc -b --noEmit && tsc -p worker"
+    "typecheck": "tsc -b --noEmit && tsc -p worker && tsc -p evals",
+    "evals": "vitest run --config evals/vitest.config.ts"
   },
   "dependencies": {
     "chess.js": "^1.4.0",
@@ -20,6 +21,7 @@
     "stockfish": "^19.0.1"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.3.0",
