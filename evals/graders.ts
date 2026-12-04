@@ -75,7 +75,8 @@ export function gradeGrounded(bullets: string[], input: SummaryInput): GradeResu
     .join('\n')
     .replace(/\b\d+\s*\+\s*\d+\b/g, ' ') // time controls like 3+2
     .replace(/\b\d+\s*(min|mins|minute|minutes|sec|secs|seconds|s)\b/gi, ' ') // durations
-    .replace(/\bmoves?\s+\d+\b/gi, ' ');
+    .replace(/\bmoves?\s+\d+\b/gi, ' ')
+    .replace(/\b(fewer than|less than|under|below)\s+20\b/gi, ' '); // the prompt's own small-sample threshold
   const { percents, counts, decimals } = allowedNumbers(input);
   const close = (list: number[], x: number, tol: number) => list.some((v) => Math.abs(v - x) <= tol);
   const invented: string[] = [];

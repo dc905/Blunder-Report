@@ -34,6 +34,12 @@ describe('gradeGrounded', () => {
     expect(gradeGrounded(bullets, tilt.input)).toMatchObject({ pass: true });
   });
 
+  it("allows the prompt's own 20-game threshold", () => {
+    const c = CASES.find((x) => x.id === 'small-sample')!;
+    expect(gradeGrounded(['Early signal: this rests on fewer than 20 games.'], c.input).pass).toBe(true);
+    expect(gradeGrounded(['You won 20 games in a row.'], c.input).pass).toBe(false);
+  });
+
   it('catches invented percentages and counts', () => {
     const result = gradeGrounded(['You win 73% of your endgames over 412 games.'], tilt.input);
     expect(result.pass).toBe(false);
