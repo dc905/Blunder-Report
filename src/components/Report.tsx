@@ -7,6 +7,7 @@ import { PuzzleTrainer } from './PuzzleTrainer';
 import type { BlunderSummary, GameReview } from '../lib/analysis';
 import { buildSummaryInput, periodLabel } from '../lib/summaryInput';
 import { AiSummary } from './AiSummary';
+import { ShareButton } from './ShareButton';
 import type { Puzzle } from '../lib/puzzles';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -18,6 +19,7 @@ const REASON_LABELS: { [reason: string]: string } = {
 };
 
 interface Props {
+  username: string;
   games: Game[];
   timeClass: string;
   puzzles: Puzzle[];
@@ -25,7 +27,7 @@ interface Props {
   onAnswer: (puzzle: Puzzle, correct: boolean) => void;
 }
 
-export function Report({ games, timeClass, puzzles, onReviewed, onAnswer }: Props) {
+export function Report({ username, games, timeClass, puzzles, onReviewed, onAnswer }: Props) {
   const [color, setColor] = useState<Color>('white');
   const [engineSummary, setEngineSummary] = useState<BlunderSummary | null>(null);
   // A review only describes the games it ran on: forget it when the selection changes.
@@ -46,6 +48,7 @@ export function Report({ games, timeClass, puzzles, onReviewed, onAnswer }: Prop
         <Card label="Period" value={periodLabel(games)} />
         {timeClass !== 'all' && <Card label={`Latest ${timeClass} rating`} value={rating} />}
       </section>
+      <ShareButton key={`${timeClass}-${games.length}-${engineSummary ? 'engine' : 'basic'}`} username={username} input={summaryInput} />
 
       <section className="panel insights">
         <h2>What stands out</h2>

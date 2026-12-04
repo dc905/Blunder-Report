@@ -28,6 +28,8 @@ jobs:
         env:
           # URL of the AI worker, set as a repository variable once it's deployed. Empty = AI panel hidden.
           VITE_SUMMARY_URL: ${{ vars.SUMMARY_API_URL }}
+          # URL of the Go API (server/). Empty = games load from Chess.com directly and sharing is hidden.
+          VITE_API_URL: ${{ vars.API_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -3,7 +3,7 @@ import type { Score } from '../lib/types';
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 /** One labelled horizontal bar showing a win rate, with a marker for the player's overall average. */
-export function WinRateBar({ label, score, baseline }: { label: string; score: Score; baseline?: number }) {
+export function WinRateBar({ label, score, baseline }: { label: string; score: Pick<Score, 'games' | 'winRate'>; baseline?: number }) {
   const empty = score.games === 0;
   // Within 2 points of your average counts as normal, not better or worse.
   const diff = baseline === undefined ? 0 : score.winRate - baseline;

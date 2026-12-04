@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { Report } from './components/Report';
-import { fetchRecentGames, PlayerNotFoundError } from './lib/chesscom';
+import { PlayerNotFoundError } from './lib/chesscom';
+import { loadGames } from './lib/server';
+import { SharedReport } from './components/SharedReport';
 import { normalizeGames } from './lib/normalize';
 import type { GameReview } from './lib/analysis';
 import { loadPuzzles, mergePuzzles, puzzlesFromReviews, savePuzzles, schedule, type Puzzle } from './lib/puzzles';
@@ -13,6 +15,9 @@ type Status =
   | { kind: 'ready'; username: string; games: Game[] };
 
 const TIME_CLASSES = ['all', 'bullet', 'blitz', 'rapid', 'daily'] as const;
+
+// A shared report link: ?report=ID
+const SHARED_ID = new URLSearchParams(window.location.search).get('report');
 
 export default function App() {
   const [username, setUsername] = useState('');
@@ -32,13 +37,12 @@ export default function App() {
     abortRef.current = controller;
     setStatus({ kind: 'loading', done: 0, total: months });
     try {
-      const raw = await fetchRecentGames(name, months, (done, total) => setStatus({ kind: 'loading', done, total }), controller.signal);
+      const raw = await loadGames(name, months, (done, total) => setStatus({ kind: 'loading', done, total }), controller.signal);
       setStatus({ kind: 'ready', username: name, games: normalizeGames(raw, name) });
       setPuzzles(loadPuzzles(name));
     } catch (err) {
       if (controller.signal.aborted) return;
-      const message =
-        err instanceof PlayerNotFoundError ? err.message : 'Could not reach Chess.com. Check your connection and try again.';
+      const message = err instanceof PlayerNotFoundError ? err.message : 'Could not reach Chess.com. Check your connection and try again.';
       setStatus({ kind: 'error', message });
     }
   }
@@ -53,8 +57,7 @@ export default function App() {
       return next;
     });
   }
-  const addReviews = (reviews: GameReview[]) =>
-    updatePuzzles((current) => mergePuzzles(current, puzzlesFromReviews(reviews, Date.now())));
+  const addReviews = (reviews: GameReview[]) => updatePuzzles((current) => mergePuzzles(current, puzzlesFromReviews(reviews, Date.now())));
   const answerPuzzle = (puzzle: Puzzle, correct: boolean) =>
     updatePuzzles((current) => current.map((p) => (p.id === puzzle.id ? schedule(p, correct, Date.now()) : p)));
 
@@ -70,49 +73,71 @@ export default function App() {
         <p>Find the patterns behind your losses on Chess.com: tilt, openings and time trouble.</p>
       </header>
 
-      <form className="search" onSubmit={analyze}>
-        <input
-          aria-label="Chess.com username"
-          placeholder="Chess.com username"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          autoFocus
-        />
-        <select aria-label="Period" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
-          <option value={1}>Last month</option>
-          <option value={3}>Last 3 months</option>
-          <option value={6}>Last 6 months</option>
-          <option value={12}>Last 12 months</option>
-        </select>
-        <button type="submit" disabled={status.kind === 'loading'}>
-          {status.kind === 'loading' ? 'Loading…' : 'Analyze'}
-        </button>
-      </form>
-
-      {status.kind === 'loading' && (
-        <p className="hint">
-          Fetching month {Math.min(status.done + 1, status.total)} of {status.total}…
-        </p>
-      )}
-      {status.kind === 'error' && <p className="error">{status.message}</p>}
-
-      {status.kind === 'ready' && (
+      {SHARED_ID ? (
+        <SharedReport id={SHARED_ID} />
+      ) : (
         <>
-          <div className="filters" role="tablist" aria-label="Time control">
-            {TIME_CLASSES.map((tc) => (
-              <button key={tc} role="tab" aria-selected={timeClass === tc} className={timeClass === tc ? 'on' : ''} onClick={() => setTimeClass(tc)}>
-                {tc}
-              </button>
-            ))}
-                      <label className="rated">
-              <input type="checkbox" checked={ratedOnly} onChange={(e) => setRatedOnly(e.target.checked)} />
-              Rated only
-            </label>
-          </div>
-          {filtered.length === 0 ? (
-            <p className="hint">No {ratedOnly ? 'rated ' : ''}{timeClass === 'all' ? '' : timeClass + ' '}games found for {status.username} in this period.</p>
-          ) : (
-            <Report games={filtered} timeClass={timeClass} puzzles={puzzles} onReviewed={addReviews} onAnswer={answerPuzzle} />
+          <form className="search" onSubmit={analyze}>
+            <input
+              aria-label="Chess.com username"
+              placeholder="Chess.com username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoFocus
+            />
+            <select aria-label="Period" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+              <option value={1}>Last month</option>
+              <option value={3}>Last 3 months</option>
+              <option value={6}>Last 6 months</option>
+              <option value={12}>Last 12 months</option>
+            </select>
+            <button type="submit" disabled={status.kind === 'loading'}>
+              {status.kind === 'loading' ? 'Loading…' : 'Analyze'}
+            </button>
+          </form>
+
+          {status.kind === 'loading' && (
+            <p className="hint">
+              Fetching month {Math.min(status.done + 1, status.total)} of {status.total}…
+            </p>
+          )}
+          {status.kind === 'error' && <p className="error">{status.message}</p>}
+
+          {status.kind === 'ready' && (
+            <>
+              <div className="filters" role="tablist" aria-label="Time control">
+                {TIME_CLASSES.map((tc) => (
+                  <button
+                    key={tc}
+                    role="tab"
+                    aria-selected={timeClass === tc}
+                    className={timeClass === tc ? 'on' : ''}
+                    onClick={() => setTimeClass(tc)}
+                  >
+                    {tc}
+                  </button>
+                ))}
+                <label className="rated">
+                  <input type="checkbox" checked={ratedOnly} onChange={(e) => setRatedOnly(e.target.checked)} />
+                  Rated only
+                </label>
+              </div>
+              {filtered.length === 0 ? (
+                <p className="hint">
+                  No {ratedOnly ? 'rated ' : ''}
+                  {timeClass === 'all' ? '' : timeClass + ' '}games found for {status.username} in this period.
+                </p>
+              ) : (
+                <Report
+                  username={status.username}
+                  games={filtered}
+                  timeClass={timeClass}
+                  puzzles={puzzles}
+                  onReviewed={addReviews}
+                  onAnswer={answerPuzzle}
+                />
+              )}
+            </>
           )}
         </>
       )}
