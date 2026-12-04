@@ -32,7 +32,7 @@ function json(body: unknown, status: number, headers: Record<string, string>): R
   return new Response(JSON.stringify(body), { status, headers: { ...headers, 'Content-Type': 'application/json' } });
 }
 
-export async function handle(request: Request, env: Env, fetchImpl: typeof fetch = fetch): Promise<Response> {
+export async function handle(request: Request, env: Env, fetchImpl: typeof fetch = fetch, retryDelayMs = 1_500): Promise<Response> {
   const origin = request.headers.get('Origin');
   const cors = corsHeaders(origin, env);
   const url = new URL(request.url);
@@ -58,9 +58,8 @@ export async function handle(request: Request, env: Env, fetchImpl: typeof fetch
   const problem = validateInput(input);
   if (problem) return json({ error: problem }, 400, cors);
 
-  let upstream: Response;
-  try {
-    upstream = await fetchImpl(geminiUrl(env.MODEL), {
+  const call = () =>
+    fetchImpl(geminiUrl(env.MODEL), {
       method: 'POST',
       // The key goes in a header, never in the URL, so it can't end up in logs.
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
@@ -70,6 +69,14 @@ export async function handle(request: Request, env: Env, fetchImpl: typeof fetch
         generationConfig: { maxOutputTokens: 1024, temperature: 0.4 },
       }),
     });
+  let upstream: Response;
+  try {
+    upstream = await call();
+    // Gemini answers 503 when a model is briefly overloaded; one quick retry usually works.
+    if (upstream.status === 503 || upstream.status === 500) {
+      await new Promise((r) => setTimeout(r, retryDelayMs));
+      upstream = await call();
+    }
   } catch (err) {
     console.error('Gemini request failed', err);
     return json({ error: 'The AI coach is unavailable right now. Try again later.' }, 503, cors);

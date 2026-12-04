@@ -139,10 +139,30 @@ describe('handle', () => {
     expect((await res.json()).error).toMatch(/free usage limit/);
   });
 
+  it('retries once when Gemini is briefly overloaded', async () => {
+    let calls = 0;
+    const flaky = vi.fn(async () =>
+      ++calls === 1
+        ? new Response('{"error":{"status":"UNAVAILABLE"}}', { status: 503 })
+        : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '- ok' }] } }] }), { status: 200 }),
+    );
+    const res = await handle(post(VALID), env(), asFetch(flaky), 0);
+    expect(res.status).toBe(200);
+    expect(flaky).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up after one retry', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const down = vi.fn(async () => new Response('{}', { status: 503 }));
+    expect((await handle(post(VALID), env(), asFetch(down), 0)).status).toBe(502);
+    expect(down).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
+  });
+
   it('hides Gemini errors from the browser', async () => {
     const failing = vi.fn(async () => new Response('{"error":{"message":"API key not valid"}}', { status: 400 }));
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const res = await handle(post(VALID), env(), asFetch(failing));
+    const res = await handle(post(VALID), env(), asFetch(failing), 0);
     expect(res.status).toBe(502);
     expect(await res.text()).not.toContain('API key');
     spy.mockRestore();

@@ -32,9 +32,9 @@ async function askCoach(c: EvalCase): Promise<string[]> {
     );
     const body = (await res.json()) as { bullets?: string[]; error?: string };
     if (res.ok && body.bullets) return body.bullets;
-    // Free-tier rate limits: wait and retry a few times.
-    if (res.status === 429 && attempt < 3) {
-      await sleep(20_000 * (attempt + 1));
+    // Free-tier rate limits (429) and brief overloads (502 after the worker's own retry): back off and retry.
+    if ((res.status === 429 || res.status === 502 || res.status === 503) && attempt < 4) {
+      await sleep(15_000 * (attempt + 1));
       continue;
     }
     throw new Error(`${c.id}: ${res.status} ${body.error}`);
