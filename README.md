@@ -38,6 +38,7 @@ npm run build      # production build in dist/
 | `src/lib/summaryInput.ts` | Builds the stats sent to the AI coach (numbers and opening names only) |
 | `server/` | Go API with MySQL: caches every player's Chess.com archives and stores shared reports |
 | `worker/` | Cloudflare Worker that holds the Gemini API key, validates input, rate-limits and calls Gemini |
+| `evals/` | Test cases, graders and runner for the AI coach |
 | `src/components/` | React UI |
 
 A **session** is a run of games with less than 30 minutes between them. Tilt stats only compare games within the same session.
@@ -95,6 +96,17 @@ The AI summary runs through a small Cloudflare Worker (`worker/`) that calls **G
 4. Run **Actions → Deploy to GitHub Pages → Run workflow** so the site picks it up.
 
 Safeguards: only stats pass a strict schema check, requests are only accepted from this site, there's a limit of 5 per minute per visitor and 30 per minute overall, and replies are capped at 1,024 tokens. To switch Gemini models, change `MODEL` in `worker/wrangler.toml`.
+
+## Evaluating the AI coach
+
+The coach is tested like any other feature. `evals/` holds eight hand-built players, each with one clear pattern (tilt after losing streaks, losing on time, struggling against one opening, endgame blunders, long sessions, a small sample, and a solid player with no pattern to invent). Deterministic graders check every reply for:
+
+- **Grounding:** every number must come from the player's stats; an invented "73% of endgames" fails
+- **Format:** 3–5 plain-text bullets under 140 words
+- **Opening perspective:** "as White against the Sicilian", never "your Sicilian" when the opponent chose it
+- **Coverage:** the case's key pattern is mentioned, with a caveat when the sample is small
+
+Run it with `GEMINI_API_KEY=... npm run evals`, or from **Actions → AI coach evals**. The report lists the pass rate for each check and every failing reply, so a prompt or model change can be compared with numbers. The graders have their own unit tests.
 
 ## Notes
 
