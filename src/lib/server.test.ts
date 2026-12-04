@@ -50,6 +50,18 @@ describe('loadGames', () => {
     expect(fetch.mock.calls.map((c) => c[0])).toContain('https://api.chess.com/pub/player/diego/games/archives');
   });
 
+  it('falls back when the server is too slow (e.g. waking up)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockFetch((url, init) => {
+      if (url.startsWith(BASE))
+        return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('timeout', 'TimeoutError'))));
+      if (url.endsWith('/archives')) return json({ archives: ['https://api.chess.com/pub/player/diego/games/2026/11'] });
+      return json({ games: [{ url: 'direct' }] });
+    });
+    const games = await loadGames('diego', 1, undefined, undefined, BASE, 20);
+    expect(games).toEqual([{ url: 'direct' }]);
+  });
+
   it('goes straight to Chess.com when no server is configured', async () => {
     const fetch = mockFetch((url) => (url.endsWith('/archives') ? json({ archives: [] }) : json({ games: [] })));
     await loadGames('diego', 1, undefined, undefined, '');

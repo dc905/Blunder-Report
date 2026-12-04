@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Report } from './components/Report';
 import { PlayerNotFoundError } from './lib/chesscom';
-import { loadGames } from './lib/server';
+import { loadGames, wakeServer } from './lib/server';
 import { SharedReport } from './components/SharedReport';
 import { normalizeGames } from './lib/normalize';
 import type { GameReview } from './lib/analysis';
@@ -27,6 +27,9 @@ export default function App() {
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [puzzles, setPuzzles] = useState<Puzzle[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+
+  // Start waking the API while the visitor types their username.
+  useEffect(() => wakeServer(), []);
 
   async function analyze(e: React.FormEvent) {
     e.preventDefault();

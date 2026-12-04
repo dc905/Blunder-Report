@@ -30,9 +30,17 @@ export async function fetchGamesFromServer(username: string, months: number, sig
   return body.games;
 }
 
+/** Sends a request that wakes the server up (free hosting sleeps after 15 idle minutes). */
+export function wakeServer(base = API_URL): void {
+  if (base) fetch(`${base}/healthz`).catch(() => undefined);
+}
+
+/** How long to wait for the server before going to Chess.com directly. */
+export const SERVER_TIMEOUT_MS = 8_000;
+
 /**
  * Loads games through the server when one is configured, and falls back to Chess.com
- * directly if the server is down, so the app keeps working either way.
+ * directly if the server is down or still waking up, so the app keeps working either way.
  */
 export async function loadGames(
   username: string,
@@ -40,11 +48,13 @@ export async function loadGames(
   onProgress?: (done: number, total: number) => void,
   signal?: AbortSignal,
   base = API_URL,
+  timeoutMs = SERVER_TIMEOUT_MS,
 ): Promise<ChessComGame[]> {
   if (base) {
     try {
       onProgress?.(0, 1);
-      const games = await fetchGamesFromServer(username, months, signal, base);
+      const timeout = AbortSignal.timeout(timeoutMs);
+      const games = await fetchGamesFromServer(username, months, signal ? AbortSignal.any([signal, timeout]) : timeout, base);
       onProgress?.(1, 1);
       return games;
     } catch (err) {
