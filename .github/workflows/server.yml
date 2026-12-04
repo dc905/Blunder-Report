@@ -41,9 +41,22 @@ jobs:
       - name: Unit tests
         run: go test -race ./...
       - name: Integration tests (real MySQL)
-        run: go test -race -tags integration ./internal/store/...
+        run: go test -race -tags integration -run TestMySQLStore -v ./internal/store/...
         env:
           MYSQL_TEST_DSN: root:test@tcp(127.0.0.1:3306)/blunder_test?parseTime=true
-      - run: go build ./cmd/server
+      - run: go build -o server-bin ./cmd/server
+      - name: Smoke test (real server + MySQL)
+        env:
+          DATABASE_DSN: root:test@tcp(127.0.0.1:3306)/blunder_test
+          ALLOWED_ORIGINS: https://dc905.github.io
+          PORT: '8099'
+        run: |
+          ./server-bin > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:8099/healthz && break; sleep 1; done
+          id=$(curl -sf -X POST localhost:8099/api/reports -H 'Content-Type: application/json' \
+                 -d '{"username":"smoke_test","data":{"overall":{"games":3}}}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          curl -sf localhost:8099/api/reports/$id | grep -q '"games":3'
+          echo "report $id saved in MySQL and read back"
+          kill %1
       - name: Docker image builds
         run: docker build -t blunder-report-server .
