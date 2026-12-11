@@ -36,6 +36,7 @@ def collect(args: argparse.Namespace) -> None:
     db = dbmod.connect(args.db)
     client = Client(pause=args.pause)
     pending = []
+    print("collecting games", flush=True)
     for g in sample_games(client, args.countries.split(","), args.players, args.games_per_player, args.time_class, args.seed):
         sid = source_id(g["url"])
         if dbmod.has_game(db, sid):

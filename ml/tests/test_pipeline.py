@@ -60,9 +60,26 @@ def test_sample_games_skips_inactive_players_and_caps_per_player():
         f"{API}/player/bulletonly/games/2026/11": {"games": [game("b1", time_class="bullet")]},
     }
     api = FakeAPI(routes)
-    out = list(sample_games(Client(pause=0, opener=api), ["CA"], players=5, games_per_player=3))
+    out = list(sample_games(Client(pause=0, opener=api), ["CA"], players=5, games_per_player=3, log=lambda *a, **k: None))
     assert len(out) == 3 and all(g["url"].startswith("g") for g in out)
     assert all("BlunderReport-ML" in r.get_header("User-agent") for r in api.requests)
+
+
+def test_sample_games_continues_with_opponents():
+    def g(url, white, black):
+        return game(url, white={"username": white, "rating": 1500, "result": "win"}, black={"username": black, "rating": 1400, "result": "resigned"})
+
+    routes = {
+        f"{API}/country/CA/players": {"players": ["seed"]},
+        f"{API}/player/seed/games/archives": {"archives": [f"{API}/player/seed/games/2026/11"]},
+        f"{API}/player/seed/games/2026/11": {"games": [g("s1", "seed", "Opp1")]},
+        f"{API}/player/Opp1/games/archives": {"archives": [f"{API}/player/Opp1/games/2026/11"]},
+        f"{API}/player/Opp1/games/2026/11": {"games": [g("o1", "Opp1", "opp2")]},
+        f"{API}/player/opp2/games/archives": {"archives": [f"{API}/player/opp2/games/2026/11"]},
+        f"{API}/player/opp2/games/2026/11": {"games": [g("o2", "opp2", "Seed")]},  # "Seed" was already seen
+    }
+    out = list(sample_games(Client(pause=0, opener=FakeAPI(routes)), ["CA"], players=10, games_per_player=5, seeds_from_lists=1, log=lambda *a, **k: None))
+    assert [x["url"] for x in out] == ["s1", "o1", "o2"]
 
 
 def test_client_returns_none_for_missing_players():

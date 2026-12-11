@@ -66,19 +66,36 @@ def sample_games(
     time_class: str = "blitz",
     seed: int = 0,
     months: int = 2,
+    seeds_from_lists: int = 5,
+    log=print,
 ) -> Iterator[dict]:
-    """Yields up to `games_per_player` recent games for each of `players` random active players."""
+    """Yields up to `games_per_player` recent games for each of `players` active players.
+
+    Country lists are mostly dormant accounts, so they only provide the first few
+    active players. After that, candidates come from the opponents in games already
+    collected: they're active in this time control by definition, and picking them at
+    random walks across the whole rating range instead of staying in one place.
+    """
     rng = random.Random(seed)
     pool: list[str] = []
     for country in countries:
         data = client.get(f"{API}/country/{country}/players") or {}
         pool.extend(data.get("players", []))
     rng.shuffle(pool)
+    opponents: list[str] = []
+    seen: set[str] = set()
+    found = checked = 0
 
-    found = 0
-    for username in pool:
-        if found >= players:
-            return
+    while found < players and (pool or opponents):
+        # Draw from opponents once enough active players have come from the lists.
+        if opponents and (found >= seeds_from_lists or not pool):
+            username = opponents.pop(rng.randrange(len(opponents)))
+        else:
+            username = pool.pop()
+        if username.lower() in seen:
+            continue
+        seen.add(username.lower())
+        checked += 1
         archives = (client.get(f"{API}/player/{username}/games/archives") or {}).get("archives", [])
         games: list[dict] = []
         for url in reversed(archives[-months:]):
@@ -87,4 +104,12 @@ def sample_games(
             continue  # inactive, or doesn't play this time control
         found += 1
         rng.shuffle(games)
-        yield from games[:games_per_player]
+        picked = games[:games_per_player]
+        for g in picked:
+            for side in ("white", "black"):
+                name = g[side].get("username", "")
+                if name and name.lower() not in seen:
+                    opponents.append(name)
+        if found % 10 == 0:
+            log(f"  {found}/{players} players ({checked} checked)", flush=True)
+        yield from picked
