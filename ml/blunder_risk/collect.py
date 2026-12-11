@@ -25,12 +25,17 @@ class Client:
         self.pause = pause
         self.user_agent = user_agent
         self._open = opener
+        self.requests = 0
+        self.throttled = 0  # 429 responses
+        self.seconds = 0.0  # time spent waiting on the API
 
     def get(self, url: str) -> dict | None:
         """JSON from the API, or None for 404/410. Retries a few times on 429 and 5xx."""
         for attempt in range(4):
             time.sleep(self.pause)
             req = urllib.request.Request(url, headers={"User-Agent": self.user_agent, "Accept": "application/json"})
+            self.requests += 1
+            start = time.monotonic()
             try:
                 with self._open(req, timeout=30) as res:
                     return json.loads(res.read())
@@ -38,10 +43,16 @@ class Client:
                 if err.code in (404, 410):
                     return None
                 if err.code == 429 or err.code >= 500:
+                    self.throttled += err.code == 429
                     time.sleep(5 * (attempt + 1))
                     continue
                 raise
+            finally:
+                self.seconds += time.monotonic() - start
         return None
+
+    def stats(self) -> str:
+        return f"{self.requests} requests, {self.throttled} throttled, {self.seconds:.0f}s waiting on the API"
 
 
 def source_id(game_url: str) -> str:
@@ -81,6 +92,7 @@ def sample_games(
     for country in countries:
         data = client.get(f"{API}/country/{country}/players") or {}
         pool.extend(data.get("players", []))
+        log(f"  {country}: {len(data.get('players', []))} usernames ({client.stats()})", flush=True)
     rng.shuffle(pool)
     opponents: list[str] = []
     seen: set[str] = set()
@@ -96,6 +108,8 @@ def sample_games(
             continue
         seen.add(username.lower())
         checked += 1
+        if checked % 25 == 0:
+            log(f"  checked {checked} players, {found} active so far ({client.stats()})", flush=True)
         archives = (client.get(f"{API}/player/{username}/games/archives") or {}).get("archives", [])
         games: list[dict] = []
         for url in reversed(archives[-months:]):
@@ -111,5 +125,5 @@ def sample_games(
                 if name and name.lower() not in seen:
                     opponents.append(name)
         if found % 10 == 0:
-            log(f"  {found}/{players} players ({checked} checked)", flush=True)
+            log(f"  {found}/{players} players ({checked} checked; {client.stats()})", flush=True)
         yield from picked

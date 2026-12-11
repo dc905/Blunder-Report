@@ -53,6 +53,7 @@ jobs:
       - name: Install Stockfish
         run: sudo apt-get update -q && sudo apt-get install -y -q stockfish && /usr/games/stockfish quit | head -1
       - name: Collect and label games
+        timeout-minutes: ${{ fromJSON(inputs.players) <= 20 && 12 || 100 }}
         run: >
           python -m blunder_risk.pipeline collect --db data.db
           --players ${{ inputs.players }} --games-per-player ${{ inputs.games_per_player }}
