@@ -21,6 +21,7 @@ import chess.pgn
 FEATURE_NAMES = [
     "clock_frac",  # share of the starting clock left before the move (0..1+)
     "low_clock",  # 1 if 10 seconds or less, or under 10% of the starting clock (capped at 30 s)
+    "low_clock_middlegame",  # low on time in the middlegame: the riskiest combination in the data
     "spent_frac",  # share of the remaining clock spent on this move
     "phase_opening",  # first 10 moves
     "phase_endgame",  # 6 or fewer queens/rooks/bishops/knights left (after move 10)
@@ -131,6 +132,7 @@ def extract(pgn: str, time_control: str, white_rating: int, black_rating: int) -
             {
                 "clock_frac": before / base,
                 "low_clock": float(is_low_clock(before, base)),
+                "low_clock_middlegame": float(is_low_clock(before, base) and not f["phase_opening"] and not f["phase_endgame"]),
                 "spent_frac": min(1.0, spent / max(before, 1.0)),
                 "rating_diff": max(-8.0, min(8.0, (my_rating - their_rating) / 100)),
                 "log_base": math.log1p(base),

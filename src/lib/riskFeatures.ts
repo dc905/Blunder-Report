@@ -8,6 +8,7 @@ import { parseClock, parseTimeControl } from './pgn';
 export const FEATURE_NAMES = [
   'clock_frac',
   'low_clock',
+  'low_clock_middlegame',
   'spent_frac',
   'phase_opening',
   'phase_endgame',
@@ -92,6 +93,7 @@ export function extractRiskFeatures(pgn: string, timeControl: string, whiteRatin
     const f: Record<FeatureName, number> = {
       clock_frac: before / tc.base,
       low_clock: isLowOnTime(before, tc.base) ? 1 : 0,
+      low_clock_middlegame: isLowOnTime(before, tc.base) && pos.phase === 'middlegame' ? 1 : 0,
       spent_frac: Math.min(1, spent / Math.max(before, 1)),
       phase_opening: pos.phase_opening,
       phase_endgame: pos.phase_endgame,

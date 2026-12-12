@@ -5,6 +5,7 @@ from __future__ import annotations
 EXPLAIN = {
     "clock_frac": "share of the starting clock left",
     "low_clock": "low on time",
+    "low_clock_middlegame": "low on time in the middlegame",
     "spent_frac": "share of the clock spent on the move",
     "phase_opening": "in the opening",
     "phase_endgame": "in the endgame",

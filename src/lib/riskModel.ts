@@ -71,6 +71,7 @@ export function situations(moves: ScoredMove[], minMoves = 15): Situation[] {
 const LABELS: { [feature: string]: [up: string, down: string] } = {
   clock_frac: ['more of the clock left', 'less of the clock left'],
   low_clock: ['being low on time', 'not being low on time'],
+  low_clock_middlegame: ['being low on time in the middlegame', 'not being low on time in the middlegame'],
   spent_frac: ['thinking longer on the move', 'moving faster'],
   phase_opening: ['being in the opening', 'being out of the opening'],
   phase_endgame: ['being in the endgame', 'being out of the endgame'],
