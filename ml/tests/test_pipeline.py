@@ -118,3 +118,34 @@ def test_report_renders_tables():
     model = {"trained_on": {"moves": 1000, "games": 20, "blunders": 30, "time_class": "blitz", "date": "2026-12-11"}}
     text = render_report(model, {"LR": Scores(0.7, 0.1, 0.03, 0.12)}, [(0.01, 0.012, 100)], [("low_clock", 1.8)], {"Q": (["a"], [(1,)])})
     assert "| LR | 0.700 |" in text and "×1.80" in text and "3.00% of moves" in text
+
+
+def test_collect_end_to_end_with_real_stockfish(tmp_path, monkeypatch):
+    """Collect → features → Stockfish labels in worker processes → SQLite, and the process pool shuts down.
+    Needs a Stockfish binary: STOCKFISH_PATH, or `stockfish` on PATH (CI installs it)."""
+    import os
+    import shutil
+
+    import pytest
+
+    from blunder_risk import pipeline
+    from blunder_risk.parity import build
+
+    path = os.environ.get("STOCKFISH_PATH") or shutil.which("stockfish") or shutil.which("/usr/games/stockfish")
+    if not path:
+        pytest.skip("no Stockfish binary")
+    cases = build()["cases"]
+    games = [
+        game(f"https://www.chess.com/game/live/{i}", pgn=c["pgn"], time_control=c["time_control"],
+             white={"username": "w", "rating": c["white"], "result": "win"}, black={"username": "b", "rating": c["black"], "result": "resigned"})
+        for i, c in enumerate(cases)
+    ]
+    monkeypatch.setattr(pipeline, "sample_games", lambda *a, **k: iter(games))
+    db_path = str(tmp_path / "e2e.db")
+    pipeline.main(["collect", "--db", db_path, "--stockfish", path, "--nodes", "2000", "--workers", "2"])
+    db = dbmod.connect(db_path)
+    n_games, n_moves = db.execute("SELECT COUNT(*), (SELECT COUNT(*) FROM moves) FROM games").fetchone()
+    assert n_games == 3  # the 7-move game is too short to keep
+    assert n_moves == sum(len(c["features"]) for c in cases if len(c["features"]) >= 10)
+    # Random-ish games are full of blunders; the scholar's mate case isn't stored.
+    assert db.execute("SELECT SUM(blunder) FROM moves").fetchone()[0] > 10

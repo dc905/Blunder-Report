@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import multiprocessing
 import os
 import sys
 import time
@@ -19,17 +20,18 @@ from .labels import Stockfish, label_moves
 from .report import render_report
 from .train import calibration_table, compare, fit_export, odds_ratios, save
 
-_engine: Stockfish | None = None
+BATCH = 20  # games per worker task
 
 
-def _init_worker(path: str, nodes: int) -> None:
-    global _engine
-    _engine = Stockfish(path, nodes=nodes)
-
-
-def _label(fens: list[str]) -> list[tuple[float, int]]:
-    assert _engine is not None
-    return label_moves(fens, _engine)
+def _label_batch(task: tuple[str, int, list[list[str]]]) -> list[list[tuple[float, int]]]:
+    """Labels a batch of games with its own Stockfish, closed before returning so worker
+    processes can exit (an engine left open keeps a background thread alive)."""
+    path, nodes, games = task
+    engine = Stockfish(path, nodes=nodes)
+    try:
+        return [label_moves(fens, engine) for fens in games]
+    finally:
+        engine.close()
 
 
 def collect(args: argparse.Namespace) -> None:
@@ -47,21 +49,28 @@ def collect(args: argparse.Namespace) -> None:
     print(f"collected {len(pending)} games; labelling with Stockfish ({args.workers} workers, {args.nodes} nodes/position)", flush=True)
 
     start = time.time()
-    with ProcessPoolExecutor(args.workers, initializer=_init_worker, initargs=(args.stockfish, args.nodes)) as pool:
-        fens = [[plies[0].fen_before] + [p.fen_after for p in plies] for _, plies in pending]
-        for n, ((g, plies), labels) in enumerate(zip(pending, pool.map(_label, fens, chunksize=4)), 1):
-            base, inc = parse_time_control(g["time_control"])
-            game = dict(
-                source_id=source_id(g["url"]), time_class=g["time_class"], base=base, increment=inc,
-                white_elo=g["white"]["rating"], black_elo=g["black"]["rating"], end_time=g["end_time"],
-            )
-            moves = [
-                (p.index, int(p.color), g["white"]["rating"] if p.color else g["black"]["rating"], *p.features, drop, blunder)
-                for p, (drop, blunder) in zip(plies, labels)
-            ]
-            dbmod.insert_game(db, game, moves)
-            if n % 100 == 0:
-                print(f"  {n}/{len(pending)} games labelled ({time.time() - start:.0f}s)", flush=True)
+    fens = [[plies[0].fen_before] + [p.fen_after for p in plies] for _, plies in pending]
+    batches = [fens[i : i + BATCH] for i in range(0, len(fens), BATCH)]
+    # "spawn" gives each worker a clean process instead of a fork of this one.
+    ctx = multiprocessing.get_context("spawn")
+    done = 0
+    with ProcessPoolExecutor(args.workers, mp_context=ctx) as pool:
+        results = pool.map(_label_batch, [(args.stockfish, args.nodes, b) for b in batches])
+        for batch_labels in results:
+            for labels in batch_labels:
+                g, plies = pending[done]
+                base, inc = parse_time_control(g["time_control"])
+                game = dict(
+                    source_id=source_id(g["url"]), time_class=g["time_class"], base=base, increment=inc,
+                    white_elo=g["white"]["rating"], black_elo=g["black"]["rating"], end_time=g["end_time"],
+                )
+                moves = [
+                    (p.index, int(p.color), g["white"]["rating"] if p.color else g["black"]["rating"], *p.features, drop, blunder)
+                    for p, (drop, blunder) in zip(plies, labels)
+                ]
+                dbmod.insert_game(db, game, moves)
+                done += 1
+            print(f"  {done}/{len(pending)} games labelled ({time.time() - start:.0f}s)", flush=True)
     print(f"done in {time.time() - start:.0f}s", flush=True)
 
 

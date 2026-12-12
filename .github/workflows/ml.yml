@@ -32,7 +32,12 @@ jobs:
           cache: pip
           cache-dependency-path: ml/requirements.txt
       - run: pip install -r requirements.txt
+      - name: Install Stockfish (for the end-to-end test)
+        run: sudo apt-get update -q && sudo apt-get install -y -q stockfish
       - run: python -m pytest -q
+        timeout-minutes: 5
+        env:
+          STOCKFISH_PATH: /usr/games/stockfish
 
   train:
     if: github.event_name == 'workflow_dispatch'
