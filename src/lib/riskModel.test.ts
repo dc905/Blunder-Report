@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import parity from '../test/riskParity.json';
-import { predictRisk, riskDrivers, scorePlayerMoves, situations, type RiskModel, type ScoredMove } from './riskModel';
+import { predictRisk, riskDrivers, scorePlayerMoves, scorePlayerMovesAsync, situations, type RiskModel, type ScoredMove } from './riskModel';
 import { FEATURE_NAMES } from './riskFeatures';
 import type { Game } from './types';
 
@@ -38,6 +38,14 @@ describe('scorePlayerMoves', () => {
     expect(moves).toHaveLength(45);
     expect(moves.every((m) => m.color === 'black' && m.risk > 0 && m.risk < 1)).toBe(true);
     expect(scorePlayerMoves(MODEL, [{ ...game, pgn: null }])).toEqual([]);
+  });
+
+  it('gives the same result in chunks, and can be cancelled', async () => {
+    const c = parity.cases[1];
+    const game = { id: 'g1', pgn: c.pgn, color: 'white', myRating: c.white, opponentRating: c.black, timeControl: { base: 180, increment: 0 } } as Game;
+    const games = [game, { ...game, id: 'g2' }, { ...game, id: 'g3' }];
+    expect(await scorePlayerMovesAsync(MODEL, games, undefined, 2)).toEqual(scorePlayerMoves(MODEL, games));
+    expect(await scorePlayerMovesAsync(MODEL, games, { cancelled: true })).toEqual([]);
   });
 });
 

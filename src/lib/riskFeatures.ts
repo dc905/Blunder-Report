@@ -66,8 +66,17 @@ function positionFeatures(chess: Chess, moveNumber: number) {
   } as const;
 }
 
-/** Features of every half-move, from the PGN alone. [] when the game has no usable clocks. */
-export function extractRiskFeatures(pgn: string, timeControl: string, whiteRating: number, blackRating: number): MoveFeatures[] {
+/**
+ * Features of every half-move, from the PGN alone. [] when the game has no usable clocks.
+ * Pass `only` to compute features for one side's moves (the slow part is listing legal moves).
+ */
+export function extractRiskFeatures(
+  pgn: string,
+  timeControl: string,
+  whiteRating: number,
+  blackRating: number,
+  only?: 'white' | 'black',
+): MoveFeatures[] {
   const tc = parseTimeControl(timeControl);
   if (!tc) return [];
   const game = new Chess();
@@ -82,8 +91,14 @@ export function extractRiskFeatures(pgn: string, timeControl: string, whiteRatin
 
   const board = new Chess();
   const lastClock = { w: tc.base, b: tc.base };
-  return moves.map((move, i) => {
+  const out: MoveFeatures[] = [];
+  moves.forEach((move, i) => {
     const color = board.turn();
+    if (only && (color === 'w') !== (only === 'white')) {
+      board.move({ from: move.from as Square, to: move.to as Square, promotion: move.promotion });
+      lastClock[color] = clocks[i];
+      return;
+    }
     const moveNumber = Math.floor(i / 2) + 1;
     const before = lastClock[color];
     const spent = Math.max(0, before - clocks[i] + tc.increment);
@@ -108,7 +123,7 @@ export function extractRiskFeatures(pgn: string, timeControl: string, whiteRatin
     };
     board.move({ from: move.from as Square, to: move.to as Square, promotion: move.promotion });
     lastClock[color] = clocks[i];
-    return {
+    out.push({
       ply: i,
       color: color === 'w' ? 'white' : 'black',
       san: move.san,
@@ -116,6 +131,7 @@ export function extractRiskFeatures(pgn: string, timeControl: string, whiteRatin
       phase: pos.phase,
       clockBefore: before,
       values: FEATURE_NAMES.map((name) => f[name]),
-    };
+    });
   });
+  return out;
 }

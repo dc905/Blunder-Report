@@ -17,6 +17,13 @@ describe('riskFeatures matches the Python training code', () => {
     });
   });
 
+  it('can compute one side only, with identical values', () => {
+    const c = parity.cases[1];
+    const all = extractRiskFeatures(c.pgn, c.time_control, c.white, c.black);
+    const black = extractRiskFeatures(c.pgn, c.time_control, c.white, c.black, 'black');
+    expect(black).toEqual(all.filter((m) => m.color === 'black'));
+  });
+
   it('returns nothing for daily games or games without clocks', () => {
     expect(extractRiskFeatures(parity.cases[0].pgn, '1/86400', 1500, 1500)).toEqual([]);
     expect(extractRiskFeatures('1. e4 e5 *', '180', 1500, 1500)).toEqual([]);

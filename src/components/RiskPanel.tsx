@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { riskDrivers, scorePlayerMoves, situations, type RiskModel } from '../lib/riskModel';
+import { useEffect, useMemo, useState } from 'react';
+import { riskDrivers, scorePlayerMovesAsync, situations, type RiskModel, type ScoredMove } from '../lib/riskModel';
 import type { Game } from '../lib/types';
 
 const pct = (x: number, digits = 0) => `${(x * 100).toFixed(digits)}%`;
@@ -9,11 +9,23 @@ const PHASE: { [p: string]: string } = { opening: 'Opening', middlegame: 'Middle
  * When are you most likely to blunder? Runs the trained model on your own moves.
  * No engine needed: it uses the clock, the position and the game situation.
  */
+/** Replaying games is the slow part; the most recent 60 (thousands of moves) are plenty for the summary. */
+export const MAX_GAMES = 60;
+
 export function RiskPanel({ model, games }: { model: RiskModel; games: Game[] }) {
-  const moves = useMemo(() => scorePlayerMoves(model, games), [model, games]);
-  const list = useMemo(() => situations(moves), [moves]);
+  const [moves, setMoves] = useState<ScoredMove[] | null>(null);
+  // Score a few games at a time after the page has rendered, so it never freezes.
+  useEffect(() => {
+    const signal = { cancelled: false };
+    setMoves(null);
+    scorePlayerMovesAsync(model, games.slice(-MAX_GAMES), signal).then((m) => !signal.cancelled && setMoves(m));
+    return () => {
+      signal.cancelled = true;
+    };
+  }, [model, games]);
+  const list = useMemo(() => (moves ? situations(moves) : []), [moves]);
   const drivers = useMemo(() => riskDrivers(model, 4), [model]);
-  if (moves.length < 50 || list.length === 0) return null;
+  if (!moves || moves.length < 50 || list.length === 0) return null;
 
   const worst = list[0];
   const max = Math.max(...list.map((s) => s.relative));
@@ -25,7 +37,7 @@ export function RiskPanel({ model, games }: { model: RiskModel; games: Game[] })
       <h2>When you're most likely to blunder</h2>
       <p className="hint">
         A model trained on {t ? `${t.moves.toLocaleString()} moves from ${t.games.toLocaleString()} real ${t.time_class} games` : 'real games'} scores
-        every move you played by how blunder-prone the situation was.
+        every move you played{games.length > MAX_GAMES ? ` in your last ${MAX_GAMES} games` : ''} by how blunder-prone the situation was.
       </p>
       <p className="risk-headline">
         <strong>

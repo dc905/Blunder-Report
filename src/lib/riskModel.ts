@@ -27,17 +27,34 @@ export interface ScoredMove extends MoveFeatures {
   lowClock: boolean;
 }
 
+/** Scores every move the player made in one game. */
+export function scoreGame(model: RiskModel, g: Game): ScoredMove[] {
+  if (!g.pgn || !g.timeControl) return [];
+  const low = model.features.indexOf('low_clock');
+  const tc = g.timeControl.increment ? `${g.timeControl.base}+${g.timeControl.increment}` : `${g.timeControl.base}`;
+  const [white, black] = g.color === 'white' ? [g.myRating, g.opponentRating] : [g.opponentRating, g.myRating];
+  return extractRiskFeatures(g.pgn, tc, white, black, g.color).map((m) => ({
+    ...m,
+    gameId: g.id,
+    risk: predictRisk(model, m.values),
+    lowClock: m.values[low] === 1,
+  }));
+}
+
 /** Scores every move the player made in these games. */
 export function scorePlayerMoves(model: RiskModel, games: Game[]): ScoredMove[] {
-  const low = model.features.indexOf('low_clock');
-  return games.flatMap((g) => {
-    if (!g.pgn || !g.timeControl) return [];
-    const tc = g.timeControl.increment ? `${g.timeControl.base}+${g.timeControl.increment}` : `${g.timeControl.base}`;
-    const [white, black] = g.color === 'white' ? [g.myRating, g.opponentRating] : [g.opponentRating, g.myRating];
-    return extractRiskFeatures(g.pgn, tc, white, black)
-      .filter((m) => m.color === g.color)
-      .map((m) => ({ ...m, gameId: g.id, risk: predictRisk(model, m.values), lowClock: m.values[low] === 1 }));
-  });
+  return games.flatMap((g) => scoreGame(model, g));
+}
+
+/** Same, a few games at a time, yielding to the browser in between so the page stays responsive. */
+export async function scorePlayerMovesAsync(model: RiskModel, games: Game[], signal?: { cancelled: boolean }, chunk = 2): Promise<ScoredMove[]> {
+  const out: ScoredMove[] = [];
+  for (let i = 0; i < games.length; i += chunk) {
+    if (signal?.cancelled) return out;
+    for (const g of games.slice(i, i + chunk)) out.push(...scoreGame(model, g));
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  return out;
 }
 
 export interface Situation {
