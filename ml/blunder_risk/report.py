@@ -4,7 +4,6 @@ from __future__ import annotations
 
 EXPLAIN = {
     "clock_frac": "share of the starting clock left",
-    "log_clock": "seconds left (log scale)",
     "low_clock": "low on time",
     "spent_frac": "share of the clock spent on the move",
     "phase_opening": "in the opening",

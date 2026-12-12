@@ -16,9 +16,10 @@ import chess
 import chess.pgn
 
 # Order matters: it's the order of the model's coefficients.
+# Seconds left isn't a separate feature: it's almost exactly clock_frac × base, and
+# near-duplicate features make the coefficients unstable and impossible to explain.
 FEATURE_NAMES = [
     "clock_frac",  # share of the starting clock left before the move (0..1+)
-    "log_clock",  # log(1 + seconds left before the move)
     "low_clock",  # 1 if 10 seconds or less, or under 10% of the starting clock (capped at 30 s)
     "spent_frac",  # share of the remaining clock spent on this move
     "phase_opening",  # first 10 moves
@@ -129,7 +130,6 @@ def extract(pgn: str, time_control: str, white_rating: int, black_rating: int) -
         f.update(
             {
                 "clock_frac": before / base,
-                "log_clock": math.log1p(before),
                 "low_clock": float(is_low_clock(before, base)),
                 "spent_frac": min(1.0, spent / max(before, 1.0)),
                 "rating_diff": max(-8.0, min(8.0, (my_rating - their_rating) / 100)),

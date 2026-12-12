@@ -7,7 +7,6 @@ import { parseClock, parseTimeControl } from './pgn';
 // checks that both produce the same numbers.
 export const FEATURE_NAMES = [
   'clock_frac',
-  'log_clock',
   'low_clock',
   'spent_frac',
   'phase_opening',
@@ -92,7 +91,6 @@ export function extractRiskFeatures(pgn: string, timeControl: string, whiteRatin
     const pos = positionFeatures(board, moveNumber);
     const f: Record<FeatureName, number> = {
       clock_frac: before / tc.base,
-      log_clock: Math.log1p(before),
       low_clock: isLowOnTime(before, tc.base) ? 1 : 0,
       spent_frac: Math.min(1, spent / Math.max(before, 1)),
       phase_opening: pos.phase_opening,

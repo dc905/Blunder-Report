@@ -33,7 +33,6 @@ def test_extract_features():
     first, nf6 = plies[0], plies[5]
     # Clock before the first move is the full base; White spent 180 - 181.9 + 2 = 0.1 s.
     assert feat(first, "clock_frac") == 1.0
-    assert feat(first, "log_clock") == pytest.approx(math.log1p(180))
     assert feat(first, "spent_frac") == pytest.approx(0.1 / 180)
     assert feat(first, "legal_moves") == 20 and feat(first, "captures") == 0
     assert feat(first, "phase_opening") == 1 and feat(first, "pieces") == 14
