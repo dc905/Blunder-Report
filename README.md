@@ -38,6 +38,7 @@ npm run build      # production build in dist/
 | `src/lib/summaryInput.ts` | Builds the stats sent to the AI coach (numbers and opening names only) |
 | `server/` | Go API with MySQL: caches every player's Chess.com archives and stores shared reports |
 | `worker/` | Cloudflare Worker that holds the Gemini API key, validates input, rate-limits and calls Gemini |
+| `ml/` | Python pipeline: collect games, label blunders with Stockfish, train and export the risk model |
 | `evals/` | Test cases, graders and runner for the AI coach |
 | `src/components/` | React UI |
 
@@ -96,6 +97,32 @@ The AI summary runs through a small Cloudflare Worker (`worker/`) that calls **G
 4. Run **Actions → Deploy to GitHub Pages → Run workflow** so the site picks it up.
 
 Safeguards: only stats pass a strict schema check, requests are only accepted from this site, there's a limit of 5 per minute per visitor and 30 per minute overall, and replies are capped at 1,024 tokens. To switch Gemini models, change `MODEL` in `worker/wrangler.toml`.
+
+## Blunder-risk model (`ml/`)
+
+*When* are you most likely to blunder? A machine-learning model trained on real Chess.com games answers that, and the site runs it on your own moves without needing the engine.
+
+**Data.** `ml/blunder_risk/collect.py` samples active players from Chess.com's public country lists and then from their recent opponents (always active, spread across ratings). It fetches their recent rated blitz games one request at a time, with a User-Agent that identifies the project. Stockfish labels every move: a **blunder** is a drop of 0.3+ in winning chances, the same definition as the site's engine review. Only anonymous features and labels are stored (SQLite), never usernames, and only the trained model leaves the pipeline.
+
+**Features** (from the PGN alone, so the browser can compute them): share of the clock left, a low-on-time flag, time spent on the move, game phase, pieces and material balance, number of legal moves and captures, check, move number, rating gap and time control.
+
+**Training.** Logistic regression vs. gradient boosting vs. a baseline, scored with 5-fold cross-validation **grouped by game** so moves from one game never land in both training and test folds. Metrics: ROC AUC, average precision, Brier score, log loss, plus a calibration table. Logistic regression ships to the browser because its prediction is a dot product and each coefficient has a plain meaning (odds ratios).
+
+**Results** (69,296 moves from 1,101 rated blitz games, December 2026; 9.3% of moves were blunders):
+
+| Model | ROC AUC | Avg precision | Brier |
+|---|---|---|---|
+| Baseline (average rate) | 0.48 | 0.089 | 0.0843 |
+| Logistic regression *(ships to the browser)* | 0.66 | 0.154 | 0.0822 |
+| Gradient boosting | 0.75 | 0.200 | 0.0788 |
+
+What raises blunder risk most (odds per standard deviation, everything else equal): **more pieces on the board ×1.41, more possible captures ×1.23, more legal moves ×1.23, a longer think on the move ×1.17**. In other words, blunders come from complex positions. In the raw data, being low on time in the middlegame pushes the blunder rate from 10.7% to 15.8%. Both models' predicted risk tracks the observed rate across risk deciles (calibration).
+
+Gradient boosting is clearly stronger; logistic regression ships anyway because it runs as a dot product and its coefficients can be explained to a player. Exporting the boosted trees is the next step. Limits: one sample of mostly 200–1100-rated players, one time control (blitz), and "low on time in the middlegame" covers only 0.4% of moves, so its per-standard-deviation odds ratio understates it.
+
+**Python ↔ TypeScript parity.** `src/lib/riskFeatures.ts` reimplements the features; a fixture written by the Python code checks that both produce the same value for every feature of every move. Another test checks the browser formula matches scikit-learn's predictions exactly.
+
+**Run it:** `cd ml && pip install -r requirements.txt && python -m pytest`, or **Actions → Blunder-risk model → Run workflow** to collect, label, train and get `model.json` plus a report.
 
 ## Evaluating the AI coach
 

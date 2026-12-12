@@ -126,6 +126,10 @@ button.secondary {
 .shared-banner { margin: 0; padding: 12px 16px; border-radius: 10px; background: #e9efe9; }
 .primary-link { font-weight: 600; color: var(--accent); }
 
+.risk-headline { margin: 4px 0 12px; }
+.drivers { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 0.9rem; }
+.drivers li { display: flex; justify-content: space-between; max-width: 420px; }
+
 footer { margin-top: 40px; font-size: 0.8rem; color: var(--muted); }
 
 @media (max-width: 640px) {

@@ -8,6 +8,9 @@ import type { BlunderSummary, GameReview } from '../lib/analysis';
 import { buildSummaryInput, periodLabel } from '../lib/summaryInput';
 import { AiSummary } from './AiSummary';
 import { ShareButton } from './ShareButton';
+import { RiskPanel } from './RiskPanel';
+import riskModel from '../lib/riskModel.json';
+import type { RiskModel } from '../lib/riskModel';
 import type { Puzzle } from '../lib/puzzles';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -73,6 +76,7 @@ export function Report({ username, games, timeClass, puzzles, onReviewed, onAnsw
         }}
       />
       <PuzzleTrainer puzzles={puzzles} onAnswer={onAnswer} />
+      <RiskPanel model={riskModel as RiskModel} games={games} />
 
       <section className="panel">
         <h2>Tilt check</h2>
