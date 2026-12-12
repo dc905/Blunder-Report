@@ -140,7 +140,8 @@ def test_collect_end_to_end_with_real_stockfish(tmp_path, monkeypatch):
              white={"username": "w", "rating": c["white"], "result": "win"}, black={"username": "b", "rating": c["black"], "result": "resigned"})
         for i, c in enumerate(cases)
     ]
-    monkeypatch.setattr(pipeline, "sample_games", lambda *a, **k: iter(games))
+    # The same game twice, as when two sampled players played each other.
+    monkeypatch.setattr(pipeline, "sample_games", lambda *a, **k: iter(games + games[1:2]))
     db_path = str(tmp_path / "e2e.db")
     pipeline.main(["collect", "--db", db_path, "--stockfish", path, "--nodes", "2000", "--workers", "2"])
     db = dbmod.connect(db_path)

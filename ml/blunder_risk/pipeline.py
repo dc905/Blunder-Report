@@ -38,11 +38,14 @@ def collect(args: argparse.Namespace) -> None:
     db = dbmod.connect(args.db)
     client = Client(pause=args.pause)
     pending = []
+    queued: set[str] = set()
     print("collecting games", flush=True)
     for g in sample_games(client, args.countries.split(","), args.players, args.games_per_player, args.time_class, args.seed):
         sid = source_id(g["url"])
-        if dbmod.has_game(db, sid):
+        # Two sampled players may have played each other: keep each game once.
+        if sid in queued or dbmod.has_game(db, sid):
             continue
+        queued.add(sid)
         plies = extract(g["pgn"], g["time_control"], g["white"]["rating"], g["black"]["rating"])
         if len(plies) >= 10:
             pending.append((g, plies))
