@@ -50,6 +50,19 @@ export function buildSummaryInput(games: Game[], timeClass: string, engine?: Blu
       blunderRateByPhase: { opening: phaseRate('opening'), middlegame: phaseRate('middlegame'), endgame: phaseRate('endgame') },
       blundersLowOnTimeShare: engine.counts.blunder ? round(engine.blundersLowOnTime / engine.counts.blunder) : 0,
     };
+    const total = engine.counts.blunder;
+    const t = engine.blundersByType;
+    if (total > 0 && t) {
+      const share = (n: number) => round(n / total);
+      input.engine.blunderTypes = {
+        hungPiece: share(t['hung-piece']),
+        ignoredThreat: share(t['ignored-threat']),
+        missedWin: share(t['missed-win']),
+        missedMate: share(t['missed-mate']),
+        allowedMate: share(t['allowed-mate']),
+        other: share(t.other),
+      };
+    }
   }
 
   // Drop anything the worker would reject (e.g. an unusual opening name) rather than failing the request.

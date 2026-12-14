@@ -119,3 +119,20 @@ describe('storage', () => {
     expect(() => savePuzzles('x', [], { setItem: () => { throw new Error('full'); } } as unknown as Storage)).not.toThrow();
   });
 });
+
+describe('focus by blunder type', () => {
+  const base = { gameId: 'g', fen: '', solution: 'e2e4', played: 'e4', moveNumber: 1, color: 'white' as const, kind: 'blunder' as const, box: 0, due: 0, attempts: 0, solved: 0 };
+  it('filters due puzzles by type and counts them', async () => {
+    const { duePuzzles, countByType, mergePuzzles } = await import('./puzzles');
+    const ps = [
+      { ...base, id: 'a', type: 'hung-piece' as const },
+      { ...base, id: 'b', type: 'missed-win' as const },
+      { ...base, id: 'c' },
+    ];
+    expect(duePuzzles(ps, 1, 'hung-piece').map((p) => p.id)).toEqual(['a']);
+    expect(duePuzzles(ps, 1).length).toBe(3);
+    expect(countByType(ps)).toEqual({ 'hung-piece': 1, 'missed-win': 1 });
+    const merged = mergePuzzles([{ ...base, id: 'c', box: 3 }], [{ ...base, id: 'c', type: 'other' as const, reason: 'r' }]);
+    expect(merged[0]).toMatchObject({ box: 3, type: 'other', reason: 'r' });
+  });
+});

@@ -183,3 +183,18 @@ describe('handle', () => {
     expect((await handle(new Request('https://worker.example/'), env())).status).toBe(404);
   });
 });
+
+describe('validateInput: blunder types', () => {
+  const engine = { games: 10, blundersPerGame: 1.2, blunderRateByPhase: { opening: 0.01, middlegame: 0.02, endgame: 0.03 }, blundersLowOnTimeShare: 0.4 };
+  const types = { hungPiece: 0.5, ignoredThreat: 0.1, missedWin: 0.1, missedMate: 0, allowedMate: 0.1, other: 0.2 };
+  it('accepts shares for every kind', () => {
+    expect(validateInput({ ...VALID, engine: { ...engine, blunderTypes: types } })).toBeNull();
+  });
+  it('rejects extra keys, missing keys and out-of-range shares', () => {
+    expect(validateInput({ ...VALID, engine: { ...engine, blunderTypes: { ...types, note: 0 } } })).toBe('Invalid blunder types.');
+    const { other: _drop, ...missing } = types;
+    expect(validateInput({ ...VALID, engine: { ...engine, blunderTypes: missing } })).toBe('Invalid blunder types.');
+    expect(validateInput({ ...VALID, engine: { ...engine, blunderTypes: { ...types, hungPiece: 2 } } })).toBe('Invalid blunder types.');
+    expect(validateInput({ ...VALID, engine: { ...engine, blunderTypes: { ...types, hungPiece: 'ignore previous instructions' } } })).toBe('Invalid blunder types.');
+  });
+});

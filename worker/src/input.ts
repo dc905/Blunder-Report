@@ -18,8 +18,12 @@ export interface SummaryInput {
     blundersPerGame: number;
     blunderRateByPhase: { opening: number; middlegame: number; endgame: number }; // blunders per move, 0..1
     blundersLowOnTimeShare: number; // 0..1
+    blunderTypes?: BlunderTypeShares; // share of blunders by kind, 0..1 each
   };
 }
+
+export const BLUNDER_TYPE_KEYS = ['hungPiece', 'ignoredThreat', 'missedWin', 'missedMate', 'allowedMate', 'other'] as const;
+export type BlunderTypeShares = { [K in (typeof BLUNDER_TYPE_KEYS)[number]]: number };
 
 export const MAX_INPUT_BYTES = 8_000;
 
@@ -61,6 +65,15 @@ export function validateInput(x: unknown): string | null {
       !isNum(e.blundersLowOnTimeShare, 0, 1)
     )
       return 'Invalid engine stats.';
+    if (e.blunderTypes !== undefined) {
+      const t = e.blunderTypes as Record<string, unknown>;
+      if (
+        typeof t !== 'object' || t === null ||
+        Object.keys(t).length !== BLUNDER_TYPE_KEYS.length ||
+        !BLUNDER_TYPE_KEYS.every((k) => isNum(t[k], 0, 1))
+      )
+        return 'Invalid blunder types.';
+    }
   }
   return null;
 }

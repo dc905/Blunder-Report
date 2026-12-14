@@ -61,6 +61,7 @@ describe('buildSummaryInput', () => {
       blundersPerGame: 1.2,
       blunderRateByPhase: { opening: 0.01, middlegame: 0.03, endgame: 0.05 },
       blundersLowOnTimeShare: 0.5,
+      blunderTypes: { hungPiece: 0.417, ignoredThreat: 0.167, missedWin: 0.167, missedMate: 0, allowedMate: 0.083, other: 0.167 },
     });
   });
 

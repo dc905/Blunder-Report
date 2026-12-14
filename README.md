@@ -9,10 +9,11 @@ Find the patterns behind your losses on Chess.com. Enter a username and Blunder 
 - **Engine review:** Stockfish checks every move you played in your last 10–50 games and shows how often you blunder in the opening, middlegame and endgame, how many blunders happen when you're low on time, and your costliest moves with the engine's better choice
 - **What kind of blunders:** every blunder is tagged as *hung a piece*, *ignored the opponent's threat*, *missed winning material*, *missed checkmate* or *allowed checkmate*, with a one-sentence reason ("This leaves your knight on e4 undefended: dxe4 takes it for free"). The report leads with your #1 type and the habit that fixes it, and shows whether your blunders per game are going down over time
 
-- **Train on your blunders:** every blunder and mistake becomes a puzzle from the exact position you faced. Solve it on the board; puzzles you get right come back after 1, 3, 7, 21 and 60 days, and ones you miss come back in 10 minutes (spaced repetition). Progress is saved in your browser.
+- **Your progress:** every engine review is saved in your browser, so the next one shows whether you're blundering less (overall and per blunder type), sets *this week's focus* (your most common blunder type and the habit that fixes it) and awards milestones like "No hung pieces in your last 10 games".
+- **Train on your blunders:** every blunder and mistake becomes a puzzle from the exact position you faced. Pick a blunder type to train only that weakness (e.g. just your hung pieces); after each puzzle you see why your original move was a blunder. Solve it on the board; puzzles you get right come back after 1, 3, 7, 21 and 60 days, and ones you miss come back in 10 minutes (spaced repetition). Progress is saved in your browser.
 
 - **Share a report:** one click saves a snapshot of your stats and copies a link anyone can open (stats only, never your games).
-- **Your coach's take:** an AI coach (Google Gemini, free tier) reads your numbers and writes 3–5 specific things to work on first. Only computed stats are sent, never your username or games.
+- **Your coach's take:** an AI coach (Google Gemini, free tier) reads your numbers, including what kind of blunders you make, and writes 3–5 specific things to work on first. Only computed stats are sent, never your username or games.
 
 Everything else runs in the browser, including Stockfish. No account and no data stored on a server.
 
@@ -36,6 +37,7 @@ npm run build      # production build in dist/
 | `src/lib/engine.ts` | Runs Stockfish 19 (lite, single-threaded WASM) in a Web Worker and talks to it over UCI |
 | `src/lib/puzzles.ts` | Builds puzzles from engine reviews and schedules them with Leitner boxes |
 | `src/lib/blunderTypes.ts` | Explains why a move was a blunder from the board alone: hanging pieces, ignored threats, missed wins and mates |
+| `src/lib/progress.ts` | Saves a snapshot after each review and compares reviews: weekly focus, per-type changes, milestones |
 | `src/lib/analysis.ts` | Scores each of your moves by how much it dropped your winning chances, then tags it by phase and time pressure |
 | `src/lib/summaryInput.ts` | Builds the stats sent to the AI coach (numbers and opening names only) |
 | `server/` | Go API with MySQL: caches every player's Chess.com archives and stores shared reports |
@@ -54,6 +56,7 @@ A **session** is a run of games with less than 30 minutes between them. Tilt sta
 - [x] **v0.2:** Stockfish (WebAssembly) blunder detection: which phase of the game your mistakes happen in, and whether you were low on time
 - [x] **v0.3:** puzzle trainer built from your own blunders, with spaced repetition
 - [x] **v0.4:** AI-written summary of your report (LLM, grounded in the computed stats)
+- [x] **v0.5:** blunder types with plain-language reasons, progress over time, weekly focus, puzzles by blunder type
 - [x] Deploy to GitHub Pages on every push to `main`
 
 ## Go API and MySQL (`server/`)

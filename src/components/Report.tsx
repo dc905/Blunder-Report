@@ -12,6 +12,8 @@ import { RiskPanel } from './RiskPanel';
 import riskModel from '../lib/riskModel.json';
 import type { RiskModel } from '../lib/riskModel';
 import type { Puzzle } from '../lib/puzzles';
+import { addSnapshot, loadHistory, progressFor, saveHistory, snapshotOf, type ReviewSnapshot } from '../lib/progress';
+import { ProgressPanel } from './ProgressPanel';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const REASON_LABELS: { [reason: string]: string } = {
@@ -33,6 +35,9 @@ interface Props {
 export function Report({ username, games, timeClass, puzzles, onReviewed, onAnswer }: Props) {
   const [color, setColor] = useState<Color>('white');
   const [engineSummary, setEngineSummary] = useState<BlunderSummary | null>(null);
+  const [history, setHistory] = useState<ReviewSnapshot[]>(() => loadHistory(username));
+  useEffect(() => setHistory(loadHistory(username)), [username]);
+  const progress = useMemo(() => progressFor(history, timeClass, puzzles), [history, timeClass, puzzles]);
   // A review only describes the games it ran on: forget it when the selection changes.
   useEffect(() => setEngineSummary(null), [timeClass, games.length]);
   const summaryInput = useMemo(() => buildSummaryInput(games, timeClass, engineSummary), [games, timeClass, engineSummary]);
@@ -73,9 +78,14 @@ export function Report({ username, games, timeClass, puzzles, onReviewed, onAnsw
         onReviewed={(reviews, summary) => {
           setEngineSummary(summary);
           onReviewed(reviews);
+          const lastEnd = reviews.reduce<number | null>((m, r) => (r.endTime && (!m || r.endTime > m) ? r.endTime : m), null);
+          const next = addSnapshot(history, snapshotOf(summary, timeClass, lastEnd, Date.now()));
+          setHistory(next);
+          saveHistory(username, next);
         }}
       />
-      <PuzzleTrainer puzzles={puzzles} onAnswer={onAnswer} />
+      <ProgressPanel progress={progress} />
+      <PuzzleTrainer puzzles={puzzles} onAnswer={onAnswer} suggestedFocus={progress?.focus ?? null} />
       <RiskPanel model={riskModel as RiskModel} games={games} />
 
       <section className="panel">
