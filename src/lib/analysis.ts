@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js';
 import type { EngineScore, Evaluator } from './engine';
+import { BLUNDER_TYPE_HABITS, BLUNDER_TYPE_LABELS, explainBlunder, type BlunderType } from './blunderTypes';
 import { parsePgn } from './pgn';
 import type { Game } from './types';
 
@@ -61,10 +62,13 @@ export interface MoveReview {
   clock: number | null;
   fenBefore: string; // position the player faced: reused later for puzzles
   bestMove: string | null; // engine's move in that position (UCI)
+  type?: BlunderType; // why it went wrong (blunders and mistakes only)
+  reason?: string; // one plain-language sentence
 }
 
 export interface GameReview {
   gameId: string;
+  endTime?: number; // unix seconds, for trends
   movesPlayed: number; // the player's own moves
   reviews: MoveReview[]; // only inaccuracies, mistakes and blunders
 }
@@ -82,7 +86,7 @@ function terminalScore(fen: string): EngineScore | null {
  * Each position is evaluated once: the position after a move is the one before the next.
  */
 export async function reviewGame(
-  game: Pick<Game, 'id' | 'pgn' | 'color' | 'timeControl'>,
+  game: Pick<Game, 'id' | 'pgn' | 'color' | 'timeControl'> & Partial<Pick<Game, 'endTime'>>,
   evaluator: Evaluator,
   onProgress?: (done: number, total: number) => void,
 ): Promise<GameReview> {
@@ -108,6 +112,8 @@ export async function reviewGame(
     const drop = moveDrop(evals[p.index].chances, evals[p.index + 1].chances);
     const kind = classify(drop);
     if (!kind) continue;
+    const bestMove = evals[p.index].bestMove;
+    const why = kind === 'inaccuracy' ? null : explainBlunder(p.fenBefore, p.san, bestMove);
     reviews.push({
       gameId: game.id,
       ply: p.index,
@@ -119,10 +125,11 @@ export async function reviewGame(
       lowOnTime: isLowOnTime(p.clock, base),
       clock: p.clock,
       fenBefore: p.fenBefore,
-      bestMove: evals[p.index].bestMove,
+      bestMove,
+      ...(why && { type: why.type, reason: why.reason }),
     });
   }
-  return { gameId: game.id, movesPlayed: mine.length, reviews };
+  return { gameId: game.id, endTime: game.endTime, movesPlayed: mine.length, reviews };
 }
 
 /**
@@ -143,7 +150,43 @@ export interface BlunderSummary {
   blundersByPhase: { [P in Phase]: number };
   movesByPhase: { [P in Phase]: number }; // denominator: how many of your moves were in each phase
   blundersLowOnTime: number;
+  blundersByType: { [T in BlunderType]: number };
+  trend: TrendPoint[]; // blunders per game, oldest first
   worst: MoveReview[]; // biggest drops first
+}
+
+export interface TrendPoint {
+  label: string; // e.g. "Dec 7"
+  games: number;
+  blundersPerGame: number;
+}
+
+/** Splits reviewed games (in time order) into up to 5 equal chunks and measures each one. */
+export function blunderTrend(reviews: GameReview[]): TrendPoint[] {
+  const sorted = [...reviews].sort((a, b) => (a.endTime ?? 0) - (b.endTime ?? 0));
+  if (sorted.length < 6) return [];
+  const chunks = Math.min(5, Math.floor(sorted.length / 3));
+  const size = Math.ceil(sorted.length / chunks);
+  const out: TrendPoint[] = [];
+  for (let i = 0; i < sorted.length; i += size) {
+    const part = sorted.slice(i, i + size);
+    const blunders = part.reduce((n, r) => n + r.reviews.filter((m) => m.kind === 'blunder').length, 0);
+    const end = part[part.length - 1].endTime;
+    out.push({
+      label: end ? new Date(end * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : `Games ${i + 1}–${i + part.length}`,
+      games: part.length,
+      blundersPerGame: blunders / part.length,
+    });
+  }
+  return out;
+}
+
+/** Blunder type with the most blunders, ignoring "other" unless it's all there is. */
+export function topBlunderType(s: Pick<BlunderSummary, 'blundersByType'>): BlunderType | null {
+  const entries = (Object.entries(s.blundersByType) as [BlunderType, number][]).filter(([, n]) => n > 0);
+  const named = entries.filter(([t]) => t !== 'other').sort((a, b) => b[1] - a[1]);
+  if (named.length) return named[0][0];
+  return entries.length ? 'other' : null;
 }
 
 export function summarize(reviews: GameReview[], movesByPhase: { [P in Phase]: number }): BlunderSummary {
@@ -153,6 +196,10 @@ export function summarize(reviews: GameReview[], movesByPhase: { [P in Phase]: n
   for (const m of all) counts[m.kind]++;
   const byPhase = { opening: 0, middlegame: 0, endgame: 0 };
   for (const m of blunders) byPhase[m.phase]++;
+  const byType: { [T in BlunderType]: number } = {
+    'allowed-mate': 0, 'hung-piece': 0, 'ignored-threat': 0, 'missed-mate': 0, 'missed-win': 0, other: 0,
+  };
+  for (const m of blunders) byType[m.type ?? 'other']++;
   return {
     games: reviews.length,
     movesPlayed: reviews.reduce((n, r) => n + r.movesPlayed, 0),
@@ -161,6 +208,8 @@ export function summarize(reviews: GameReview[], movesByPhase: { [P in Phase]: n
     blundersByPhase: byPhase,
     movesByPhase,
     blundersLowOnTime: blunders.filter((m) => m.lowOnTime).length,
+    blundersByType: byType,
+    trend: blunderTrend(reviews),
     worst: [...all].sort((a, b) => b.drop - a.drop).slice(0, 10),
   };
 }
@@ -182,7 +231,20 @@ export function blunderInsights(s: BlunderSummary): string[] {
   if (s.games === 0) return out;
   if (total === 0) return ['No blunders found in these games. Nice and solid.'];
 
+  const top = topBlunderType(s);
+  if (top && top !== 'other') {
+    const share = Math.round((s.blundersByType[top] / total) * 100);
+    out.push(`Your #1 problem: ${BLUNDER_TYPE_LABELS[top].toLowerCase()} (${share}% of your blunders). ${BLUNDER_TYPE_HABITS[top]}`);
+  }
+
   out.push(`You make about ${s.blundersPerGame.toFixed(1)} blunders per game.`);
+
+  if (s.trend.length >= 2) {
+    const first = s.trend[0].blundersPerGame;
+    const last = s.trend[s.trend.length - 1].blundersPerGame;
+    if (last <= first * 0.8) out.push(`You're improving: from ${first.toFixed(1)} to ${last.toFixed(1)} blunders per game in your most recent games.`);
+    else if (last >= first * 1.25) out.push(`Your blunders went up recently, from ${first.toFixed(1)} to ${last.toFixed(1)} per game. Slow down.`);
+  }
 
   const rate = (p: Phase) => (s.movesByPhase[p] ? s.blundersByPhase[p] / s.movesByPhase[p] : 0);
   const phases: Phase[] = ['opening', 'middlegame', 'endgame'];

@@ -7,6 +7,7 @@ Find the patterns behind your losses on Chess.com. Enter a username and Blunder 
 - **How you lose:** resignations vs. checkmates vs. losing on time
 - **What stands out:** plain-language takeaways, e.g. *"After 2+ losses in a row your win rate drops from 47% to 25%. Consider ending the session after two losses."*
 - **Engine review:** Stockfish checks every move you played in your last 10–50 games and shows how often you blunder in the opening, middlegame and endgame, how many blunders happen when you're low on time, and your costliest moves with the engine's better choice
+- **What kind of blunders:** every blunder is tagged as *hung a piece*, *ignored the opponent's threat*, *missed winning material*, *missed checkmate* or *allowed checkmate*, with a one-sentence reason ("This leaves your knight on e4 undefended: dxe4 takes it for free"). The report leads with your #1 type and the habit that fixes it, and shows whether your blunders per game are going down over time
 
 - **Train on your blunders:** every blunder and mistake becomes a puzzle from the exact position you faced. Solve it on the board; puzzles you get right come back after 1, 3, 7, 21 and 60 days, and ones you miss come back in 10 minutes (spaced repetition). Progress is saved in your browser.
 
@@ -34,6 +35,7 @@ npm run build      # production build in dist/
 | `src/lib/pgn.ts` | Replays each game's PGN with chess.js and reads the clock time after every move |
 | `src/lib/engine.ts` | Runs Stockfish 19 (lite, single-threaded WASM) in a Web Worker and talks to it over UCI |
 | `src/lib/puzzles.ts` | Builds puzzles from engine reviews and schedules them with Leitner boxes |
+| `src/lib/blunderTypes.ts` | Explains why a move was a blunder from the board alone: hanging pieces, ignored threats, missed wins and mates |
 | `src/lib/analysis.ts` | Scores each of your moves by how much it dropped your winning chances, then tags it by phase and time pressure |
 | `src/lib/summaryInput.ts` | Builds the stats sent to the AI coach (numbers and opening names only) |
 | `server/` | Go API with MySQL: caches every player's Chess.com archives and stores shared reports |

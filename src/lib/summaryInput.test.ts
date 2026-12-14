@@ -51,6 +51,8 @@ describe('buildSummaryInput', () => {
       blundersByPhase: { opening: 1, middlegame: 6, endgame: 5 },
       movesByPhase: { opening: 100, middlegame: 200, endgame: 100 },
       blundersLowOnTime: 6,
+      blundersByType: { 'allowed-mate': 1, 'hung-piece': 5, 'ignored-threat': 2, 'missed-mate': 0, 'missed-win': 2, other: 2 },
+      trend: [],
       worst: [],
     };
     const input = buildSummaryInput(games, 'blitz', engine)!;

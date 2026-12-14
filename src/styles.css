@@ -138,3 +138,10 @@ footer { margin-top: 40px; font-size: 0.8rem; color: var(--muted); }
   .reasons li { grid-template-columns: 1fr 50px; }
   .trainer { grid-template-columns: 1fr; }
 }
+
+.worst .reason {
+  display: block;
+  flex-basis: 100%;
+  margin-top: 0.15rem;
+  font-size: 0.9em;
+}

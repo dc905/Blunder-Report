@@ -10,6 +10,7 @@ import {
   type MoveReview,
   type Phase,
 } from '../lib/analysis';
+import { BLUNDER_TYPE_LABELS, type BlunderType } from '../lib/blunderTypes';
 import { STOCKFISH_URL, StockfishEvaluator } from '../lib/engine';
 import type { Game } from '../lib/types';
 
@@ -179,6 +180,28 @@ function Results({ summary, onReset }: { summary: BlunderSummary; onReset: () =>
         );
       })}
 
+      <BlunderTypes summary={summary} />
+
+      {summary.trend.length >= 2 && (
+        <>
+          <h3>Blunders per game over time</h3>
+          {summary.trend.map((t) => {
+            const max = Math.max(...summary.trend.map((x) => x.blundersPerGame), 0.0001);
+            return (
+              <div className="bar-row" key={t.label}>
+                <span className="bar-label">{t.label}</span>
+                <div className="bar-track">
+                  <div className="bar-fill bad" style={{ width: `${(t.blundersPerGame / max) * 100}%` }} />
+                </div>
+                <span className="bar-value">{t.blundersPerGame.toFixed(1)}</span>
+                <span className="bar-count">{t.games} games</span>
+              </div>
+            );
+          })}
+          <p className="muted">Oldest games at the top, most recent at the bottom.</p>
+        </>
+      )}
+
       {summary.worst.length > 0 && (
         <>
           <h3>Your costliest moves</h3>
@@ -213,7 +236,31 @@ function WorstMove({ move }: { move: MoveReview }) {
         {move.lowOnTime && ' (low on time)'}
       </span>
       {best && <span className="muted">Best was {best}</span>}
+      {move.reason && <span className="reason">{move.reason}</span>}
     </li>
+  );
+}
+
+function BlunderTypes({ summary }: { summary: BlunderSummary }) {
+  const rows = (Object.entries(summary.blundersByType) as [BlunderType, number][])
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1]);
+  if (!rows.length) return null;
+  const max = rows[0][1];
+  return (
+    <>
+      <h3>What kind of blunders</h3>
+      {rows.map(([type, n]) => (
+        <div className="bar-row" key={type}>
+          <span className="bar-label">{BLUNDER_TYPE_LABELS[type]}</span>
+          <div className="bar-track">
+            <div className="bar-fill bad" style={{ width: `${(n / max) * 100}%` }} />
+          </div>
+          <span className="bar-value">{n}</span>
+          <span className="bar-count">{Math.round((n / summary.counts.blunder) * 100)}%</span>
+        </div>
+      ))}
+    </>
   );
 }
 
